@@ -19,8 +19,15 @@ fn compile_vision_helper() {
         return;
     }
     let _ = std::fs::create_dir_all(&bin_dir);
+    // Pin the deployment target: by default swiftc targets the build machine's
+    // macOS, and the helper would then refuse to launch on older systems.
+    let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("aarch64") => "arm64",
+        _ => "x86_64",
+    };
+    let target = format!("{arch}-apple-macos11.0");
     match Command::new("swiftc")
-        .args(["-O"])
+        .args(["-O", "-target", &target])
         .arg(&src)
         .arg("-o")
         .arg(&out)

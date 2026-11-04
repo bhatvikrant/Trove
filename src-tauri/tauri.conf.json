@@ -37,6 +37,9 @@
     "active": true,
     "targets": "dmg",
     "category": "Photography",
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "resources": ["bin/vision-helper"],
     "icon": [
       "icons/32x32.png",

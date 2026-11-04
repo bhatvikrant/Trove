@@ -3,6 +3,20 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Path to ffmpeg. Apps launched from Finder get a bare PATH
+/// (/usr/bin:/bin:/usr/sbin:/sbin), so a Homebrew install isn't found by name;
+/// check the usual Homebrew/MacPorts locations before falling back to PATH.
+fn ffmpeg_bin() -> &'static str {
+    static BIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| {
+        ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg"]
+            .iter()
+            .find(|p| Path::new(p).exists())
+            .map(|p| p.to_string())
+            .unwrap_or_else(|| "ffmpeg".to_string())
+    })
+}
+
 /// Deterministic on-disk location for a thumbnail, keyed by source path + mtime
 /// + size so that edited files refresh and different sizes (thumb vs. preview)
 /// cache separately.
@@ -72,7 +86,7 @@ pub fn face_thumb(
         cy = cy,
         size = size
     );
-    let ok = Command::new("ffmpeg")
+    let ok = Command::new(ffmpeg_bin())
         .args([
             "-y",
             "-loglevel",
@@ -117,7 +131,7 @@ fn gen_image(src: &str, out: &Path, size: u32) -> bool {
 fn gen_video(src: &str, out: &Path, size: u32) -> bool {
     let scale = format!("scale={}:-2:force_original_aspect_ratio=decrease", size);
     let run = |args: &[&str]| {
-        Command::new("ffmpeg")
+        Command::new(ffmpeg_bin())
             .args(args)
             .output()
             .map(|o| o.status.success())

@@ -84,6 +84,7 @@ export function PlacesMap({
   }, [places]);
 
   const located = places ? places.total - places.noLocation : 0;
+  const hasPins = pins.length > 0;
 
   // The geographic region to frame: the pins' bounding box (padded, with a
   // minimum span so a single city isn't absurdly zoomed), else the whole world.
@@ -148,7 +149,8 @@ export function PlacesMap({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+    // The stage only exists once there are pins, so re-attach when it appears.
+  }, [hasPins]);
 
   // (Re)frame the region whenever the data or pane size changes.
   useEffect(() => {
@@ -179,7 +181,7 @@ export function PlacesMap({
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hasPins]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     const p = toVB(svgRef.current, e.clientX, e.clientY);

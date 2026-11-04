@@ -18,6 +18,14 @@ Point it at any folder or SSD. It indexes everything recursively into a date tre
   <img alt="Offline & private" src="https://img.shields.io/badge/100%25-offline%20%26%20private-6E56CF" />
 </p>
 
+<p>
+  <a href="https://github.com/bhatvikrant/Trove/releases/latest/download/Trove_aarch64.dmg"><strong>⬇️ Download for macOS (Apple Silicon)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-install">Install notes</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/bhatvikrant/Trove/releases">All releases</a>
+</p>
+
 </div>
 
 ---
@@ -37,10 +45,19 @@ originals are never copied or modified; Trove only reads them and stores small d
 > - 🍎 **Actually native** — real macOS rendering, menus, and Vision — not a browser tab in
 >   a window.
 
-<!--
-  📸 Screenshots welcome! Drop images into docs/ and reference them here, e.g.:
-  <div align="center"><img src="docs/screenshot-date-tree.png" width="820" /></div>
--->
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/date-dark.jpg" />
+    <img src="docs/screenshots/date-light.jpg" width="860" alt="Trove's date tree with a photo open in the preview pane" />
+  </picture>
+  <br /><br />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/places-dark.jpg" />
+    <img src="docs/screenshots/places-light.jpg" width="860" alt="Trove's Places lens: photos grouped by country and city on an offline world map" />
+  </picture>
+  <br />
+  <sub>Trove follows your Mac's light or dark appearance. Demo photos are CC0 from Wikimedia Commons (<a href="docs/screenshots/CREDITS.md">credits</a>).</sub>
+</div>
 
 ## ✨ Features
 
@@ -89,7 +106,28 @@ originals are never copied or modified; Trove only reads them and stores small d
 Everything in the sidebar is reachable by `Tab` with visible focus rings.
 </details>
 
-## 🚀 Quick start
+## 📦 Install
+
+1. Download **[Trove_aarch64.dmg](https://github.com/bhatvikrant/Trove/releases/latest/download/Trove_aarch64.dmg)**
+   from the [latest release](https://github.com/bhatvikrant/Trove/releases/latest).
+2. Open the DMG and drag **Trove** into **Applications**.
+3. Open Trove. The build is ad-hoc signed but **not notarized by Apple** (no paid
+   developer account), so the first launch is blocked:
+   - **macOS 15 Sequoia and later:** you'll see *"Apple could not verify Trove…"*. Click
+     **Done**, then go to **System Settings → Privacy & Security**, scroll down and click
+     **Open Anyway** next to Trove, and confirm.
+   - **macOS 14 and earlier:** right-click (or Control-click) Trove in Applications, choose
+     **Open**, then **Open** again.
+   - Or, from Terminal: `xattr -dr com.apple.quarantine /Applications/Trove.app`
+
+   You only need to do this once.
+4. **Optional:** `brew install ffmpeg` for video thumbnails and face crops. Everything else
+   (photos, PDFs, audio, scene/text/face analysis) works without it.
+
+**Requirements:** a Mac with Apple Silicon (M1 or later) running macOS 11 Big Sur or newer.
+Intel Macs can [build from source](#-build-from-source).
+
+## 🚀 Build from source
 
 **Requirements:** macOS · [Node.js](https://nodejs.org/) 18+ · [Rust](https://rustup.rs/)
 (stable) · Xcode Command Line Tools (for the Vision helper) · `ffmpeg` on `PATH`
