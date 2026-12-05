@@ -20,6 +20,7 @@ import type {
   RecentFolder,
   Settings,
   SavedSpecialDate,
+  SearchHit,
   SlideshowConfig,
   SlideshowItem,
   SlideshowPreset,
@@ -243,12 +244,15 @@ export async function getFaceThumb(
   return p ? convertFileSrc(p) : null;
 }
 
-/** Full-index name search, constrained to the active filter. */
+/**
+ * Ranked full-text search over file names, recognized text, scene labels,
+ * people, places and cameras — constrained to the active filter.
+ */
 export async function searchAssets(
   query: string,
   filter?: AssetFilter,
   limit = 500
-): Promise<Asset[]> {
+): Promise<SearchHit[]> {
   return invoke("search_assets", { query, filter: filter ?? null, limit });
 }
 

@@ -7,6 +7,11 @@ use std::path::Path;
 /// for milliseconds (all file I/O happens outside their transactions).
 pub const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Largest the `-wal` file is left on disk after a checkpoint. Comfortably
+/// above the 1000-page (~4 MB) autocheckpoint threshold, so ordinary writing
+/// doesn't trigger constant truncation.
+pub const WAL_SIZE_LIMIT: i64 = 64 * 1024 * 1024;
+
 /// Begin a write transaction, waiting for the lock if another connection holds
 /// it. `BEGIN IMMEDIATE` takes the write lock up front, so the busy handler can
 /// wait it out; a deferred transaction that reads first and writes later instead
@@ -19,12 +24,20 @@ pub fn write_tx(conn: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
 
 /// Open (creating if needed) the SQLite index and ensure the schema exists.
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
-    let conn = Connection::open(path)?;
+    let mut conn = Connection::open(path)?;
     // First, before any statement that can contend: setting `journal_mode` needs
     // a brief exclusive lock, and the schema setup below writes.
     conn.busy_timeout(BUSY_TIMEOUT)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
+    // Cap the write-ahead log on disk. Checkpointing lets SQLite reuse the WAL
+    // from offset 0, but with no limit set it never shrinks the file — so a
+    // single heavy index pass leaves it at its peak size for good, holding
+    // gigabytes of dead space in front of a much smaller database. With a limit,
+    // each checkpoint truncates it back down. Per-connection and not stored in
+    // the file, so it must be set on every connection that might checkpoint —
+    // i.e. every caller of this function.
+    conn.pragma_update(None, "journal_size_limit", WAL_SIZE_LIMIT)?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.execute_batch(
         r#"
@@ -140,6 +153,9 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
             created_at INTEGER NOT NULL
          );",
     )?;
+    // The full-text index lives in its own module (it owns its versioning and
+    // can be dropped/recreated independently of these tables).
+    crate::fts::ensure_schema(&mut conn)?;
     Ok(conn)
 }
 
@@ -177,8 +193,10 @@ mod tests {
         tx.commit().unwrap();
         held.join().unwrap();
 
+        // Scoped to the key these two writes touched: `meta` also holds schema
+        // versions written by `open`.
         let rows: i64 = ui
-            .query_row("SELECT COUNT(*) FROM meta", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM meta WHERE k='a'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 0, "both writes applied, in order");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());

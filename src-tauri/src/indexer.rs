@@ -587,6 +587,11 @@ fn run(
         [INDEX_VER.to_string()],
     );
 
+    // ---- Build the full-text index. Everything searchable for an unchanged
+    // folder is already in place by now (names, places, and any analysis
+    // restored from the sidecar), so search works before the Vision pass runs.
+    let _ = crate::fts::rebuild(&mut conn);
+
     rep.index(scanned, indexed, Some(total), true, None);
 
     // ---- Second pass: enrich images with Vision scene labels + OCR text.
@@ -595,6 +600,12 @@ fn run(
         if helper.exists() && !superseded(generation, my_gen) {
             analyzed = enrich_vision(rep, &mut conn, generation, my_gen, helper).unwrap_or(0);
         }
+    }
+
+    // OCR text, scene labels and people are what make search worth using, and
+    // they only exist after the pass above — so index them again.
+    if analyzed > 0 && !superseded(generation, my_gen) {
+        let _ = crate::fts::rebuild(&mut conn);
     }
 
     // Refresh the portable cache only when new media was actually analyzed
@@ -608,6 +619,16 @@ fn run(
     if !superseded(generation, my_gen) {
         rep.finish(Some((&conn, root)));
     }
+
+    // Hand back the space the run's writes claimed in the WAL. A passive
+    // checkpoint can only reset the log when no reader holds a snapshot, and
+    // readers (the UI connection, the sidecar export) are present throughout a
+    // run — so by now the file can be far larger than the data it fronts.
+    // Best-effort: this reports `busy` and changes nothing if a reader is still
+    // attached, in which case `journal_size_limit` caps it at a later
+    // checkpoint instead.
+    let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+
     Ok(())
 }
 

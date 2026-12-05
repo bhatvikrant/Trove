@@ -10,6 +10,7 @@
   --accent-soft: rgba(59, 130, 246, 0.14);
   --hover: rgba(0, 0, 0, 0.05);
   --selected: rgba(59, 130, 246, 0.16);
+  --match-highlight: rgba(245, 197, 24, 0.42);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   --navbar-h: 52px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue",
@@ -30,6 +31,7 @@
     --accent-soft: rgba(74, 144, 255, 0.18);
     --hover: rgba(255, 255, 255, 0.06);
     --selected: rgba(74, 144, 255, 0.22);
+    --match-highlight: rgba(245, 197, 24, 0.3);
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   }
 }
@@ -998,9 +1000,44 @@ body.dragging-face * {
 }
 .asset-name {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 12px;
+}
+/* A search hit shows the matched text beside the name, so the name stops
+   claiming the whole row and gives up at most half of it. */
+.asset-name.has-snippet {
+  flex: 0 1 auto;
+  max-width: 50%;
+}
+
+/* The matched text around a search hit. Single line on purpose: these rows are
+   fixed-height and virtualized, so a wrap would offset every row below. */
+.match-snippet {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.match-snippet::before {
+  content: "·";
+  margin-right: 6px;
+  opacity: 0.6;
+}
+/* Background only — no padding or weight change that could alter the line's
+   metrics, and the 1px of breathing room is cancelled by a negative margin so
+   the glyphs stay exactly where they were. */
+.match-snippet mark {
+  background: var(--match-highlight);
+  color: var(--text);
+  font-weight: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+  margin: 0 -1px;
 }
 .rename-input {
   flex: 1;

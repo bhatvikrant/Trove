@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod db;
+mod fts;
 mod indexer;
 mod metadata;
 mod places;
@@ -614,21 +615,25 @@ fn map_asset(r: &rusqlite::Row) -> rusqlite::Result<Asset> {
 const ASSET_COLS: &str =
     "id, path, name, ext, kind, size, mtime, capture_ts, year, month, day, favorite";
 
-fn run_asset_query(
+/// Run a bound query and map every row with `map`.
+fn run_query<T>(
     conn: &Connection,
     sql: &str,
     binds: &[Bind],
-) -> Result<Vec<Asset>, String> {
+    map: impl Fn(&rusqlite::Row) -> rusqlite::Result<T>,
+) -> Result<Vec<T>, String> {
     let params: Vec<&dyn rusqlite::types::ToSql> = binds.iter().map(|b| b.as_ref()).collect();
     let mut stmt = conn.prepare(sql).map_err(e2s)?;
-    let rows = stmt
-        .query_map(params.as_slice(), map_asset)
-        .map_err(e2s)?;
+    let rows = stmt.query_map(params.as_slice(), map).map_err(e2s)?;
     let mut out = Vec::new();
     for r in rows {
         out.push(r.map_err(e2s)?);
     }
     Ok(out)
+}
+
+fn run_asset_query(conn: &Connection, sql: &str, binds: &[Bind]) -> Result<Vec<Asset>, String> {
+    run_query(conn, sql, binds, map_asset)
 }
 
 #[tauri::command]
@@ -659,26 +664,76 @@ async fn list_assets(
     run_asset_query(&conn, &sql, &binds)
 }
 
+/// One search result: the asset, plus the matched text when the hit came from
+/// OCR. `snippet` carries `fts::MARK_OPEN`/`MARK_CLOSE` around the matched
+/// words for the UI to highlight.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchHit {
+    #[serde(flatten)]
+    asset: Asset,
+    snippet: Option<String>,
+}
+
+/// Maps `ASSET_COLS` plus a trailing snippet column.
+fn map_search_hit(r: &rusqlite::Row) -> rusqlite::Result<SearchHit> {
+    let snippet: Option<String> = r.get(12)?;
+    Ok(SearchHit {
+        asset: map_asset(r)?,
+        // `snippet()` returns the head of the OCR text even when the match was
+        // in some other column, so only a snippet containing a mark is a real
+        // OCR hit and worth showing.
+        snippet: snippet.filter(|s| s.contains(fts::MARK_OPEN)),
+    })
+}
+
+/// Search the index: file names, OCR text, scene labels, people, places and
+/// cameras, ranked, and constrained by the active filter.
 #[tauri::command]
 async fn search_assets(
     query: String,
     filter: Option<Filter>,
     limit: i64,
     state: State<'_, AppState>,
-) -> Result<Vec<Asset>, String> {
+) -> Result<Vec<SearchHit>, String> {
+    let conn = state.db.lock().unwrap();
+
+    if let Some(expr) = fts::match_query(&query) {
+        let (conds, mut binds) = filter_conditions(&filter);
+        let sql = format!(
+            "{} SELECT {ASSET_COLS}, m.snip
+             FROM assets JOIN m ON m.fts_id = assets.id{}
+             ORDER BY m.rank, capture_ts DESC
+             LIMIT ?",
+            fts::ranked_cte(),
+            where_clause(&conds)
+        );
+        binds.insert(0, Box::new(expr));
+        binds.push(Box::new(limit));
+        let hits = run_query(&conn, &sql, &binds, map_search_hit)?;
+        if !hits.is_empty() {
+            return Ok(hits);
+        }
+    }
+
+    // Nothing matched a whole token — fall back to the substring search this
+    // used to do. FTS5 indexes tokens, so it can't find "48" inside
+    // "IMG_4821" or "voice" inside "INVOICE", and someone typing a fragment
+    // expects both to work.
     let (mut conds, mut binds) = filter_conditions(&filter);
     let like = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
-    // Match the file name or any recognized text in the image (OCR).
-    conds.insert(0, "(name LIKE ? ESCAPE '\\' OR ocr LIKE ? ESCAPE '\\')".into());
+    conds.insert(
+        0,
+        "(name LIKE ? ESCAPE '\\' OR ocr LIKE ? ESCAPE '\\')".into(),
+    );
     binds.insert(0, Box::new(like.clone()));
     binds.insert(1, Box::new(like));
     let sql = format!(
-        "SELECT {ASSET_COLS} FROM assets{} ORDER BY capture_ts DESC LIMIT ?",
+        "SELECT {ASSET_COLS}, NULL FROM assets{} ORDER BY capture_ts DESC LIMIT ?",
         where_clause(&conds)
     );
     binds.push(Box::new(limit));
-    let conn = state.db.lock().unwrap();
-    run_asset_query(&conn, &sql, &binds)
+    run_query(&conn, &sql, &binds, map_search_hit)
 }
 
 #[derive(Serialize)]
@@ -1642,6 +1697,9 @@ fn merge_people(source: i64, target: i64, state: State<AppState>) -> Result<(), 
     // The source's durable labels (path-keyed) now belong to the target.
     record_cluster_label(&tx, target).map_err(db_err)?;
     tx.commit().map_err(db_err)?;
+    // The target now owns both clusters' faces, so one refresh covers all of
+    // the photos whose searchable people changed.
+    let _ = fts::update_cluster(&mut conn, target);
     drop(conn);
     // Names changed and cluster assignments changed -> refresh both sidecars.
     sync_sidecar(state.inner(), true);
@@ -1663,6 +1721,8 @@ fn rename_person(cluster_id: i64, name: String, state: State<AppState>) -> Resul
     // Persist by face position so the name survives re-indexing.
     record_cluster_label(&tx, cluster_id).map_err(db_err)?;
     tx.commit().map_err(db_err)?;
+    // A person's name is searchable text, so refresh their photos' index rows.
+    let _ = fts::update_cluster(&mut conn, cluster_id);
     drop(conn);
     sync_sidecar(state.inner(), false);
     Ok(())
@@ -1791,18 +1851,25 @@ fn rename_asset(path: String, name: String, state: State<AppState>) -> Result<As
         .and_then(|e| e.to_str())
         .map(|s| s.to_lowercase());
 
-    let conn = state.db.lock().unwrap();
-    conn.execute(
+    let mut conn = state.db.lock().unwrap();
+    let tx = db::write_tx(&mut conn).map_err(db_err)?;
+    tx.execute(
         "UPDATE assets SET path=?1, name=?2, ext=?3 WHERE path=?4",
         rusqlite::params![new_path_str, name, ext, path],
     )
     .map_err(db_err)?;
-    conn.query_row(
-        &format!("SELECT {ASSET_COLS} FROM assets WHERE path=?1"),
-        [&new_path_str],
-        map_asset,
-    )
-    .map_err(e2s)
+    let asset = tx
+        .query_row(
+            &format!("SELECT {ASSET_COLS} FROM assets WHERE path=?1"),
+            [&new_path_str],
+            map_asset,
+        )
+        .map_err(e2s)?;
+    // Keep the searchable name in step with the file name, in the same
+    // transaction so search can't see one without the other.
+    fts::update_asset(&tx, asset.id).map_err(db_err)?;
+    tx.commit().map_err(db_err)?;
+    Ok(asset)
 }
 
 /// Move an asset to the system Trash (reversible) and drop it from the index.
@@ -1810,8 +1877,14 @@ fn rename_asset(path: String, name: String, state: State<AppState>) -> Result<As
 fn delete_asset(path: String, state: State<AppState>) -> Result<(), String> {
     trash::delete(&path).map_err(|e| e.to_string())?;
     let conn = state.db.lock().unwrap();
+    let doomed: Option<i64> = conn
+        .query_row("SELECT id FROM assets WHERE path=?1", [&path], |r| r.get(0))
+        .ok();
     conn.execute("DELETE FROM assets WHERE path=?1", [&path])
         .map_err(db_err)?;
+    if let Some(id) = doomed {
+        let _ = fts::remove_asset(&conn, id);
+    }
     // Drop the file's durable state so it can't be re-imported later.
     let _ = conn.execute("DELETE FROM favorites WHERE path=?1", [&path]);
     let _ = conn.execute("DELETE FROM named_faces WHERE path=?1", [&path]);

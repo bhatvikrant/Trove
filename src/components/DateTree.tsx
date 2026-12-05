@@ -6,6 +6,7 @@ import type {
   AssetFilter,
   DateTree as DateTreeData,
   Kind,
+  SearchHit,
 } from "../types";
 import { AssetThumb } from "./AssetThumb";
 import { ContextMenu } from "./ContextMenu";
@@ -49,12 +50,46 @@ function CollapseIcon({ size = 15 }: { size?: number }) {
   );
 }
 
+/** Delimiters the backend wraps matched words in (see `fts::MARK_OPEN`). */
+const MARK_OPEN = "\u0001";
+const MARK_CLOSE = "\u0002";
+
+/**
+ * A search match's surrounding text, with the matched words highlighted.
+ *
+ * Stays on one line: these render inside fixed-height virtualized rows, so
+ * wrapping would desynchronize every row position below it.
+ */
+function MatchSnippet({ text }: { text: string }) {
+  const parts = text.split(MARK_OPEN).flatMap((chunk, i) => {
+    if (i === 0) return [{ hit: false, text: chunk }];
+    const [hit, ...rest] = chunk.split(MARK_CLOSE);
+    return [
+      { hit: true, text: hit },
+      { hit: false, text: rest.join(MARK_CLOSE) },
+    ];
+  });
+  // The truncated line gets the whole match as a tooltip.
+  const plain = parts.map((p) => p.text).join("");
+  return (
+    <span className="match-snippet" title={plain}>
+      {parts.map((p, i) =>
+        p.text === "" ? null : p.hit ? (
+          <mark key={i}>{p.text}</mark>
+        ) : (
+          <span key={i}>{p.text}</span>
+        )
+      )}
+    </span>
+  );
+}
+
 type Row =
   | { kind: "year"; key: string; depth: number; label: string; count: number; nodeKey: string }
   | { kind: "month"; key: string; depth: number; label: string; count: number; nodeKey: string }
   | { kind: "day"; key: string; depth: number; label: string; count: number; nodeKey: string }
   | { kind: "kindGroup"; key: string; depth: number; label: string; icon: string; count: number; nodeKey: string }
-  | { kind: "asset"; key: string; depth: number; asset: Asset }
+  | { kind: "asset"; key: string; depth: number; asset: Asset; snippet?: string | null }
   | { kind: "loading"; key: string; depth: number; count: number };
 
 interface Props {
@@ -87,7 +122,7 @@ export function DateTree({
   const [assetsByKey, setAssetsByKey] = useState<Map<string, Asset[]>>(new Map());
   const [loadingKeys, setLoadingKeys] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<Asset[] | null>(null);
+  const [searchResults, setSearchResults] = useState<SearchHit[] | null>(null);
   // Key of the keyboard-focused row (stable across expand/collapse re-flattening).
   const [activeKey, setActiveKey] = useState<string | null>(null);
   // Inline rename state: which asset id is being edited and its draft value.
@@ -340,6 +375,7 @@ export function DateTree({
           key: `s:${a.id}`,
           depth: 0,
           asset: a,
+          snippet: a.snippet,
         }));
     }
     if (!tree) return [];
@@ -581,8 +617,8 @@ export function DateTree({
         <input
           ref={searchRef}
           className="sidebar-search"
-          placeholder="Search by name…   ( / )"
-          aria-label="Search assets by name"
+          placeholder="Search names, text, people, places…   ( / )"
+          aria-label="Search assets by name, recognized text, people, places or camera"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -738,7 +774,9 @@ export function DateTree({
                         />
                       ) : (
                         <span
-                          className="asset-name"
+                          className={
+                            "asset-name" + (row.snippet ? " has-snippet" : "")
+                          }
                           title={row.asset.name}
                           onDoubleClick={(e) => {
                             e.stopPropagation();
@@ -748,6 +786,7 @@ export function DateTree({
                           {row.asset.name}
                         </span>
                       )}
+                      {row.snippet && <MatchSnippet text={row.snippet} />}
                       {row.asset.favorite && <span className="fav-star">★</span>}
                     </>
                   ) : row.kind === "loading" ? (

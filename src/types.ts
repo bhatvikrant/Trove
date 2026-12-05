@@ -15,6 +15,15 @@ export interface Asset {
   favorite: boolean;
 }
 
+/**
+ * A search result: the asset, plus the matched text when the hit came from the
+ * recognized text in the image. `snippet` delimits the matched words with
+ * U+0001 / U+0002 (control characters, so they can't occur in real OCR text).
+ */
+export interface SearchHit extends Asset {
+  snippet: string | null;
+}
+
 export type Orientation = "portrait" | "landscape" | "square";
 
 /** A combinable set of constraints applied across every browse query. */
