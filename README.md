@@ -179,6 +179,11 @@ Deep dives on each subsystem live in [`docs/`](docs/):
 
 - **Index + thumbnail cache** — `~/Library/Application Support/com.trove.app/`
   (`index.sqlite` + `thumbnails/`). Deleting it is a safe reset; your media is untouched.
+  Trove keeps `thumbnails/` under 1 GB on its own, trimming the least recently used
+  entries at launch and after each folder scan. To check or reclaim it by hand — with
+  Trove quit — run `./scripts/reclaim-thumbnail-cache.sh` (reports only; add `--prune`
+  or `--all` to delete). It never touches `index.sqlite`, and every thumbnail it
+  removes is regenerated on demand.
 - **Portable per-folder data** — a hidden `.trove/` folder *inside* your media folder
   (favorites, people names, analysis cache). Toggle it in Settings. See
   [docs/portable-data.md](docs/portable-data.md).

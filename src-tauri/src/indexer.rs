@@ -295,9 +295,11 @@ fn file_mtime(md: &std::fs::Metadata) -> i64 {
 ///
 /// The run is published to `active` synchronously, before the thread starts, so
 /// a status query made right after this returns already sees the folder as busy.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn(
     app: AppHandle,
     db_path: PathBuf,
+    cache_dir: PathBuf,
     root: PathBuf,
     generation: Arc<AtomicU64>,
     my_gen: u64,
@@ -312,7 +314,15 @@ pub fn spawn(
     );
     rep.index(0, 0, None, false, None);
     std::thread::spawn(move || {
-        if let Err(e) = run(&rep, &db_path, &root, &generation, my_gen, vision_helper) {
+        if let Err(e) = run(
+            &rep,
+            &db_path,
+            &cache_dir,
+            &root,
+            &generation,
+            my_gen,
+            vision_helper,
+        ) {
             eprintln!("indexing error: {e}");
             rep.index(0, 0, None, true, None);
             // Stop the UI's timer, but don't record a failed run as this
@@ -326,9 +336,11 @@ fn superseded(generation: &Arc<AtomicU64>, my_gen: u64) -> bool {
     generation.load(Ordering::Relaxed) != my_gen
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run(
     rep: &Reporter,
     db_path: &Path,
+    cache_dir: &Path,
     root: &Path,
     generation: &Arc<AtomicU64>,
     my_gen: u64,
@@ -618,6 +630,22 @@ fn run(
     // Everything this run had to do is done: record how long the folder took.
     if !superseded(generation, my_gen) {
         rep.finish(Some((&conn, root)));
+    }
+
+    // Opening or rescanning a folder is when the thumbnail cache grows most, and
+    // it's the only moment we know a whole folder's worth of thumbnails just
+    // landed — so trim the cache back to its budget here rather than on the
+    // thumbnail path, where it would stall the grid. Nothing here reads the
+    // index: eviction is decided purely from the cache directory (see
+    // `thumbs::evict` for why it's a byte budget and not a reference sweep).
+    let swept = crate::thumbs::evict(cache_dir, crate::thumbs::CACHE_BUDGET_BYTES);
+    if swept.files > 0 {
+        eprintln!(
+            "thumbnail cache: evicted {} files ({:.0} MB), {:.0} MB left",
+            swept.files,
+            swept.bytes as f64 / 1e6,
+            swept.kept_bytes as f64 / 1e6
+        );
     }
 
     // Hand back the space the run's writes claimed in the WAL. A passive

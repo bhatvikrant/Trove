@@ -185,6 +185,7 @@ fn start_indexing(state: &AppState, app: &tauri::AppHandle, root: PathBuf) {
     indexer::spawn(
         app.clone(),
         state.db_path.clone(),
+        state.cache_dir.clone(),
         root,
         state.generation.clone(),
         my_gen,
@@ -1931,6 +1932,23 @@ fn main() {
             let db_path = dir.join("index.sqlite");
             let cache_dir = dir.join("thumbnails");
             std::fs::create_dir_all(&cache_dir)?;
+
+            // Trim the thumbnail cache on launch, off the startup path. This is
+            // what reclaims space for anyone upgrading with a cache that grew
+            // unbounded before there was a budget, and it's the only sweep that
+            // runs when the saved folder is gone (so no index run follows).
+            let sweep_dir = cache_dir.clone();
+            std::thread::spawn(move || {
+                let swept = thumbs::evict(&sweep_dir, thumbs::CACHE_BUDGET_BYTES);
+                if swept.files > 0 {
+                    eprintln!(
+                        "thumbnail cache: evicted {} files ({:.0} MB) at launch, {:.0} MB left",
+                        swept.files,
+                        swept.bytes as f64 / 1e6,
+                        swept.kept_bytes as f64 / 1e6
+                    );
+                }
+            });
 
             // Application menu with a File ▸ Open Folder… (⌘O) item, plus the
             // standard Edit menu so clipboard shortcuts work in text inputs.
