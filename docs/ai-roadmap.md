@@ -110,36 +110,146 @@ The thing people mean by AI photo search: type `sunset at the beach`, get sunset
 beaches, whether or not any text in the file says so.
 
 This needs a **text-aligned** image embedding, which Vision doesn't provide. CLIP does.
-Apple ships [MobileCLIP](https://huggingface.co/apple/coreml-mobileclip) as Core ML
-packages — two models, an image encoder and a text encoder, mapping into a shared space.
 
-**Why this fits Trove unusually well:**
+> **Correction (2026-12-05).** An earlier version of this document recommended Apple's
+> [MobileCLIP](https://huggingface.co/apple/coreml-mobileclip) Core ML packages. **Trove
+> cannot use them.** The weights are not under the repo's MIT code licence; they are under
+> [`LICENSE_MODELS`](https://github.com/apple/ml-mobileclip/blob/main/LICENSE_MODELS), the
+> Apple Machine Learning Research Model License, which grants rights *"exclusively for
+> Research Purposes"* and says in terms that this **"does not include any commercial
+> exploitation, product development or use in any commercial product or service."**
+> Shipping them in an app is product development, free and open-source or not; the licence
+> is also revocable and non-transferable. The same licence covers MobileCLIP2, which in any
+> case has no Core ML export. Easy to miss, and I did: the model card's `license_link`
+> points at `LICENSE_weights_data`, which 404s because the file was renamed, and the repo's
+> top-level `LICENSE` is a plain MIT for the code.
 
-- The Vision helper **already decodes every photo downsampled to 2560px** (`loadDownsampled`).
-  The CLIP image encoder can run on that same `CGImage` in the same pass. Marginal cost is
-  a few ms on top of OCR + face detection, which already dominate. No second pass over the
-  library.
-- Embeddings are stored exactly like `faces.embedding` already is — a BLOB. 512 dims × f16
-  = 1 KB/photo, so **~50 MB for 50,000 photos** (half that at int8).
+### Licence-clean options
+
+Sizes are the fp32 checkpoints as published (measured from the Hugging Face blob API);
+fp16/int8 figures are projections for a Core ML conversion, not measured. Accuracy is
+IN-1k zero-shot top-1 from each model card, not independently verified.
+
+| Model | Licence | IN-1k | fp32 | ~fp16 | ~int8 |
+| --- | --- | --- | --- | --- | --- |
+| [SigLIP base/16-224](https://huggingface.co/google/siglip-base-patch16-224) | Apache-2.0 | 76% | 813 MB | ~406 MB | ~200 MB |
+| [OpenCLIP ViT-B/32 LAION-2B](https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K) | MIT | 66.6% | 1210 MB | ~605 MB | ~300 MB |
+| [TinyCLIP 40M/32 + Text 19M](https://huggingface.co/wkcn/TinyCLIP-ViT-40M-32-Text-19M-LAION400M) | MIT | 60% | 337 MB | ~168 MB | ~85 MB |
+| ~~MobileCLIP-S0~~ | research only | 67.8% | 108 MB | — | — |
+| ~~MetaCLIP B/32~~ | CC-BY-NC-4.0 | — | — | — | — |
+
+MobileCLIP's row is why its licence stings: it was both the smallest and among the most
+accurate. Every usable replacement is several times its size, so **model delivery stops
+being a footnote and becomes a product decision** — the current DMG is 5.4 MB.
+
+Third-party Core ML conversions of SigLIP exist on the Hub but all have near-zero
+downloads and no provenance worth trusting in a shipped app. Convert from the official
+Apache-2.0 weights with `coremltools` instead, and check the conversion into the repo's
+build process so it is reproducible.
+
+### Measured, not assumed (2026-12-06)
+
+SigLIP base is converted, wired into the Vision helper, and validated against the real
+library. `tools/convert-siglip.py` reproduces the model; `src-tauri/vision/clip.swift` runs it.
+
+| | result |
+| --- | --- |
+| Embedding dim | **768**, not the 512 assumed above — 1.5 KB/photo, ~75 MB per 50k |
+| Text input | fixed **64** int32 token ids; Rust tokenises from the shipped `tokenizer.json` |
+| Image input | 224×224, mean/std 0.5, folded into the Core ML input as `scale=1/127.5, bias=-1` |
+| fp16 vs PyTorch, 24 real photos | image **0.999910** mean / 0.999704 min · text **0.999992** / 0.999981 |
+| int8 vs PyTorch, same photos | image **0.967762** / 0.923168 · text 0.999524 / 0.998785 — **both rejected** |
+| Download size | image 184.7 MB + text 220.7 MB = **405.4 MB**, both fp16 |
+| Minimum macOS | **13**, above the app's 11 floor (the feature is opt-in; the app still runs on 11) |
+| Cost per photo | **~36 ms** for OCR + faces + scenes + embedding together (130 photos in 4.7 s, 8 cores) |
+| Retrieval vs reference | top-1 **7/8**, top-5 overlap **80%**, top-10 **88%** over 110 photos |
+
+Five things worth keeping, three of them mistakes:
+
+**Validate compression on real photographs, never on noise.** Weight-only int8 scored
+**0.999042** against PyTorch on uniform random noise and **0.967762 (worst case 0.923168)**
+on real photos from the library. Random noise has activation statistics nothing like natural
+images and hides quantisation damage almost completely. On the strength of the noise number
+I had already accepted int8 for the image tower and written it into this document. The
+converter now refuses to approve any compression unless `--sample-images` points at real
+photographs. Random *token ids* misled in the opposite direction — they made the text tower
+look worse (0.9947) than real phrases do (0.99879).
+
+**Compare like with like.** An earlier fidelity run reported 0.979 for the image tower and
+nearly condemned a good conversion: the harness fed PyTorch float32 noise and Core ML the
+same noise rounded to 8 bits, measuring input quantisation amplified through a ViT.
+
+**Apply EXIF orientation, and check that your baseline does too.** 52 of 110 photos in this
+library carry an orientation tag. `CGImageSourceCreateThumbnailAtIndex` with
+`kCGImageSourceCreateThumbnailWithTransform` applies it; `PIL.Image.open` does not. A
+reference built on PIL therefore fed half the library to the model sideways, which showed up
+as the app's own pipeline scoring a worrying 0.9050 mean cosine against it. Correcting the
+*baseline* moved that to **0.9857** and lifted top-5 retrieval agreement from 65% to 80%.
+The app was right and the yardstick was wrong.
+
+**Resample anisotropically, with a filter that actually antialiases.** SigLIP is trained on
+images squashed to a square, so the resize must reduce each axis at its own factor (25.5×
+and 19.1× for a 5712×4284 photo). Measured against `SiglipImageProcessor` on one such photo:
+
+| approach | cosine |
+| --- | --- |
+| aspect-preserving downsample, then stretch | 0.9056 |
+| `MLFeatureValue` default scaling | 0.9479 |
+| `vImageScale_ARGB8888`, high quality | 0.9725 |
+| ImageIO 448 then stretch | 0.9821 |
+| `CGContext` `.high` draw | 0.9873 |
+| exact area averaging (what ships) | 0.9857 mean over 110 photos |
+
+No Apple scaler antialiases well at an 11× reduction, and the aspect-preserving variants are
+worst of all. `clip.swift` does its own separable area average, which is the ideal filter for
+a reduction this large and depends on no framework behaviour.
+
+**Don't chase bit-parity with a Python reference.** The model is genuinely sensitive at the
+pixel level: ±1 level of uniform noise (mean |Δ| 0.67/255) costs 0.9970 cosine, ±4 costs
+0.9809, ±8 costs 0.9651. Two correct resamplers differ by about that much, so ~0.98–0.99
+against PIL is the *expected* agreement, not a defect — and inside the app every photo goes
+through one pipeline, so internal consistency is exact. Judge a preprocessing change by
+retrieval agreement, not by cosine against someone else's resizer.
+
+**SigLIP's scores are not calibrated probabilities, and its sigmoid doesn't fix that.**
+Raw text↔image cosine on real photos peaks around 0.08, and applying the learned
+`logit_scale` 117.33 / `logit_bias` −12.93 puts even correct matches at p≈0.03, because that
+bias is tuned for a training batch that is overwhelmingly negative pairs. Do not threshold
+or blend on the sigmoid. An absolute cosine floor does work: over 130 photos, concepts that
+are present top out at 0.068–0.080 ("a crowd of people" 0.0804, "people in an office"
+0.0796, "a city skyline at night" 0.0692, "a racing car" 0.0681) while concepts that are
+absent top out at 0.000–0.009 ("a beach with the sea" 0.0002, "a document or screenshot of
+text" 0.0085). A floor near **0.03** separates them. That is one library and one model;
+re-measure before trusting the constant.
+
+So the blend is: show semantic hits only above the floor, rank-normalise within the matched
+set, then combine with normalised BM25 — never add raw cosine to a BM25 score directly.
+
+### What this doesn't change
+
+The rest of the Layer 2 design stands, and none of it depended on which CLIP:
+
+- The Vision helper **already decodes every photo downsampled to 2560px**
+  (`loadDownsampled`). The image encoder can run on that same `CGImage` in the same pass.
+  No second pass over the library.
+- Embeddings store exactly like `faces.embedding` already does — a BLOB. 512 dims × f16
+  = 1 KB/photo, so **~50 MB for 50,000 photos**.
 - Search is a brute-force cosine over 50k × 512 floats ≈ 26M multiply-accumulates — a few
   milliseconds in Rust. **No vector database needed.** Don't add one.
-- It runs on the Neural Engine back to macOS 11, so unlike Layer 3 it works for every user.
-- Reported ~1.4 ms/image and ~1.1 ms/text on an M1 ([community benchmark](https://huggingface.co/fguzman82/MobileCLIP), not independently verified).
-
-**Design note:** blend, don't replace. Final score = normalized BM25 (Layer 1) + cosine
-similarity (Layer 2). Exact text matches must still win for `IMG_4821.HEIC`, and semantic
-hits fill in the long tail. Let the user see which signal fired — a small "matched: text" /
-"matched: looks like" marker builds trust fast.
-
-The best existing reference is [CLIP-Finder2](https://github.com/fguzman82/CLIP-Finder2)
-(iOS, Apple Neural Engine, two Core ML models). The architecture ports to macOS; the UI
-doesn't.
+- **Blend, don't replace.** Final score = normalized BM25 (Layer 1) + cosine similarity.
+  Exact text matches must still win for `IMG_4821.HEIC`, and semantic hits fill the long
+  tail. Show which signal fired — a small "matched: text" / "matched: looks like" marker
+  builds trust fast.
 
 **Bonus the same embeddings unlock, free:**
 - **"More like this"** from any photo in the preview pane.
 - **Near-duplicate and burst detection** — 14 nearly identical shots collapse to one card
-  with the best pick surfaced. For a photo library this is often the most-used feature in
-  the app, and it needs no LLM.
+  with the best pick surfaced. Needs no LLM, and for a photo library it is often the
+  most-used feature in the app.
+
+**Licence lesson worth generalising:** for any model this app ships, read the licence that
+covers the *weights*, not the repo's code licence, and fetch it rather than trusting the
+model card's link. Permissive code with research-only weights is a common pairing.
 
 ---
 
@@ -398,9 +508,15 @@ sidecar like the rest of the analysis cache, so they survive re-indexing and tra
 Core ML, or extend `vision.rs`), `search.rs` (FTS5 + vector blend — `search_assets` is
 outgrowing `main.rs`).
 
-**New deps:** `reqwest`, `keyring`. The Core ML model (~60 MB for MobileCLIP-S0) ships as a
-bundle resource alongside `bin/vision-helper`, which means the DMG roughly triples in size —
-worth a conscious decision, and worth checking whether it can download on first use instead.
+**New deps:** `tokenizers` (to turn a query into the 64 token ids `clip.swift` expects),
+`reqwest` and `keyring`, plus `coremltools` as a build-time-only Python tool for the model
+conversion. The chosen model is **405 MB** — int8 was measured and rejected, so there is no
+shrinking it without a different compression scheme (6-bit palettization is the obvious next
+thing to try). Against a 5.4 MB DMG that settles the delivery method: it is **fetched once,
+when the user turns semantic search on**, and the DMG stays small. "Nothing is uploaded,
+ever" survives untouched — a model download sends nothing out — but the README's flat
+"100% offline" needs qualifying to something like "no account, no telemetry, one optional
+model download".
 
 **Swift helper:** extend `vision-helper.swift` with `@available(macOS 26, *)` paths and a
 third mode (`vision-helper --llm`), reusing the existing stdin/stdout JSON-lines protocol
@@ -418,8 +534,9 @@ nothing in this document is UI code yet.
 
 1. **FTS5 over the columns Trove already fills** + weighted ranking + OCR snippets.
    No AI, no dependencies, and it fixes the most common complaint. Start here.
-2. **MobileCLIP embeddings** inside the existing Vision pass + blended ranking +
-   "more like this". This is the feature people will call magic.
+2. **CLIP embeddings** inside the existing Vision pass + blended ranking + "more like
+   this". This is the feature people will call magic. Pick the model on licence first
+   (see Layer 2) — the obvious candidate is unusable.
 3. **Near-duplicate detection** from those same embeddings. Nearly free once (2) lands.
 4. **On-device query → filters**, grounded in real facets via `DynamicGenerationSchema`.
 5. **On-device captions**, opt-in, prioritized, resumable.
@@ -451,7 +568,8 @@ to make the app feel different to use. BYOK is worth building — but it's step 
 
 - [What's new in macOS (Apple Developer)](https://developer.apple.com/macos/whats-new/) · [Meet Core AI (WWDC26)](https://developer.apple.com/videos/play/wwdc2026/324/) · [Core AI model authoring and optimization (WWDC26)](https://developer.apple.com/videos/play/wwdc2026/325/) · [Apple newsroom: new intelligence frameworks](https://www.apple.com/newsroom/2026/06/apple-aids-app-development-with-new-intelligence-frameworks-and-advanced-tools/)
 - [Exploring the Foundation Models framework](https://www.createwithswift.com/exploring-the-foundation-models-framework/) · [Foundation Models explained](https://blakecrosley.com/blog/apple-foundation-models-framework)
-- [Apple MobileCLIP Core ML models](https://huggingface.co/apple/coreml-mobileclip) · [MobileCLIP paper](https://arxiv.org/pdf/2311.17049) · [CLIP-Finder2 reference app](https://github.com/fguzman82/CLIP-Finder2) · [MobileCLIP Core ML benchmarks](https://huggingface.co/fguzman82/MobileCLIP)
+- Embedding models: [SigLIP](https://huggingface.co/google/siglip-base-patch16-224) (Apache-2.0) · [OpenCLIP ViT-B/32 LAION-2B](https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K) (MIT) · [TinyCLIP](https://huggingface.co/wkcn/TinyCLIP-ViT-40M-32-Text-19M-LAION400M) (MIT)
+- Ruled out on licence: [Apple MobileCLIP Core ML](https://huggingface.co/apple/coreml-mobileclip) and [MobileCLIP2](https://huggingface.co/apple/MobileCLIP2-S0), both under [`LICENSE_MODELS`](https://github.com/apple/ml-mobileclip/blob/main/LICENSE_MODELS) (research only) · [MetaCLIP](https://huggingface.co/facebook/metaclip-b32-400m) (CC-BY-NC-4.0). Background: [MobileCLIP paper](https://arxiv.org/pdf/2311.17049) · [CLIP-Finder2 reference app](https://github.com/fguzman82/CLIP-Finder2), whose architecture still ports even though its model does not
 - [OpenAI API pricing](https://developers.openai.com/api/docs/pricing) · [Gemini API pricing](https://aistudio.google.com/docs/pricing) · Anthropic pricing per the bundled `claude-api` reference (Nov 2026)
 - [`keyring` crate](https://docs.rs/crate/keyring/3.6.3/source/README.md) · [`tauri-plugin-keyring-store`](https://docs.rs/tauri-plugin-keyring-store) · [Storing API keys safely in Tauri](https://dev.to/hiyoyok/storing-api-keys-safely-in-a-tauri-app-dont-just-use-localstorage-2i71)
 

@@ -11,9 +11,13 @@ fn main() {
 fn compile_vision_helper() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let src = manifest.join("vision/vision-helper.swift");
+    // clip.swift holds the optional Core ML embedding path; both files compile
+    // into the one binary.
+    let clip = manifest.join("vision/clip.swift");
     let bin_dir = manifest.join("bin");
     let out = bin_dir.join("vision-helper");
     println!("cargo:rerun-if-changed={}", src.display());
+    println!("cargo:rerun-if-changed={}", clip.display());
 
     if !src.exists() {
         return;
@@ -27,8 +31,9 @@ fn compile_vision_helper() {
     };
     let target = format!("{arch}-apple-macos11.0");
     match Command::new("swiftc")
-        .args(["-O", "-target", &target])
+        .args(["-O", "-parse-as-library", "-target", &target])
         .arg(&src)
+        .arg(&clip)
         .arg("-o")
         .arg(&out)
         .status()

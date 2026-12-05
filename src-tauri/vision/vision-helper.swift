@@ -1,9 +1,13 @@
-// macOS Vision CLI for Trove. Two modes:
+// macOS Vision CLI for Trove. Three modes:
 //   vision-helper <image-path>   → one JSON object for that image
 //   vision-helper                → read image paths from stdin (one per line),
 //                                  process them concurrently (all cores),
 //                                  print one JSON line per image (any order)
+//   vision-helper --embed-text   → read one JSON array of token ids per line,
+//                                  print {"embedding":"<base64 f32>"} per line
 // JSON: {"path":"…","labels":[{"label":"…","confidence":0.9}],"text":"…"}
+// With TROVE_CLIP_MODEL set and loadable, each image object also carries
+// "embedding" (see clip.swift). Without it, output is unchanged.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -77,7 +81,13 @@ func process(_ path: String) -> [String: Any] {
         }
         faces = detectFaces(observed, in: cg)
     } catch {}
-    return ["path": path, "labels": labels, "text": text, "faces": faces]
+    var out: [String: Any] = ["path": path, "labels": labels, "text": text, "faces": faces]
+    // Reuse the CGImage the Vision passes already decoded — the marginal cost
+    // of the embedding is the forward pass, not another decode of a 12MP photo.
+    if let clip = ClipModel.shared, let v = clip.embed(image: cg) {
+        out["embedding"] = base64Floats(v)
+    }
+    return out
 }
 
 // For each detected face: a top-left-origin normalized box plus an embedding
@@ -125,16 +135,53 @@ func detectFaces(_ observations: [VNFaceObservation], in cg: CGImage) -> [[Strin
     return out
 }
 
-let args = CommandLine.arguments
-if args.count >= 2 {
-    emit(process(args[1]))
-} else {
-    var paths: [String] = []
-    while let line = readLine(strippingNewline: true) {
-        if !line.isEmpty { paths.append(line) }
+// Swift only allows top-level statements in a file called main.swift, and this
+// binary is built from two files (see build.rs), so the entry point is explicit
+// and swiftc is passed -parse-as-library.
+@main
+struct Helper {
+    static func main() {
+        let args = CommandLine.arguments
+        if args.count >= 2 && args[1] == "--embed-text" {
+            embedTextLoop()
+        } else if args.count >= 2 {
+            emit(process(args[1]))
+        } else {
+            batchFromStdin()
+        }
     }
-    DispatchQueue.concurrentPerform(iterations: paths.count) { i in
-        emit(process(paths[i]))
+
+    /// One query per line, as a JSON array of token ids. Rust owns tokenisation
+    /// (it has the tokenizer.json), so this stays a thin Core ML shim. Emits an
+    /// "error" key rather than an empty embedding when the model is
+    /// unavailable, so the caller can tell "not configured" from "no result".
+    static func embedTextLoop() {
+        while let line = readLine(strippingNewline: true) {
+            if line.isEmpty { continue }
+            guard let data = line.data(using: .utf8),
+                let ids = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+            else {
+                emit(["error": "bad token array"])
+                continue
+            }
+            let tokens = ids.compactMap { ($0 as? NSNumber)?.int32Value }
+            if let clip = ClipModel.shared, let v = clip.embed(tokens: tokens) {
+                emit(["embedding": base64Floats(v)])
+            } else {
+                emit(["error": "clip model unavailable"])
+            }
+        }
+        fflush(stdout)
     }
-    fflush(stdout)
+
+    static func batchFromStdin() {
+        var paths: [String] = []
+        while let line = readLine(strippingNewline: true) {
+            if !line.isEmpty { paths.append(line) }
+        }
+        DispatchQueue.concurrentPerform(iterations: paths.count) { i in
+            emit(process(paths[i]))
+        }
+        fflush(stdout)
+    }
 }
