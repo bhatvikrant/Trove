@@ -212,6 +212,19 @@ fn gen_quicklook(cache_dir: &Path, src: &str, out: &Path) -> bool {
 //     regenerated through sips/ffmpeg — the exact cost the cache exists to
 //     avoid, and the thing that used to make opening a big folder crawl.
 //
+// The obvious repair for (2) is to reconcile against `recents` instead of
+// `assets`, so thumbnails of other folders you still open are spared. That is
+// at least *possible* — the key hashes the source path, not the file's
+// contents, so a folder's keys can be recomputed by walking it. It still isn't
+// worth doing. Recomputing a folder's key set means hashing every file in it at
+// every size a caller might ask for (~1000 each), and `recents` here holds
+// entries of 85k and 967k files; walking the latter alone didn't finish in two
+// minutes. And it gets the answer wrong exactly where it matters: three of the
+// six folders in `recents` on this machine live on an external drive that is
+// currently unmounted, so a reconcile can't see their files and would classify
+// every one of their thumbnails as garbage — purging the cache for the drive
+// you're most likely to plug back in.
+//
 // A byte budget sidesteps both. It never has to know what references a file,
 // so it cannot mistakenly decide a live thumbnail is garbage; thumbnails from
 // folders you still switch between stay resident as long as they fit; and the
