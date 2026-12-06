@@ -3,8 +3,18 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+// Inside Tauri the window is translucent and the sidebar shows real vibrancy;
+// in a plain browser (QA) the sidebar paints a flat fallback instead.
+if ("__TAURI_INTERNALS__" in window) document.documentElement.classList.add("tauri");
+
+const mount = () =>
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+
+// Browser QA only: `VITE_MOCK=1 npm run build` swaps the Rust core for
+// synthetic data. The branch is compiled out of every normal build.
+if (import.meta.env.VITE_MOCK === "1") import("./devMock").then(mount);
+else mount();

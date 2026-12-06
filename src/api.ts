@@ -9,12 +9,16 @@ import type {
   AssetFilter,
   DataLocations,
   DateTree,
+  DeletedItem,
+  DuplicateGroup,
   Facets,
   IndexCancelled,
   IndexProgress,
   IndexStatus,
   Kind,
+  LibrarySummary,
   Person,
+  PetGroup,
   Places,
   QuickLocations,
   RecentFolder,
@@ -288,9 +292,47 @@ export async function renameAsset(path: string, name: string): Promise<Asset> {
   return invoke("rename_asset", { path, name });
 }
 
-/** Move an asset to the system Trash (reversible) and drop it from the index. */
-export async function deleteAsset(path: string): Promise<void> {
-  await invoke("delete_asset", { path });
+/**
+ * Move an asset into Recently Deleted (a hidden bin inside the folder, kept 30
+ * days). `deletedId` is null when it went straight to the macOS Trash instead.
+ */
+export async function deleteAsset(path: string): Promise<{ deletedId: number | null }> {
+  return invoke("delete_asset", { path });
+}
+
+/** Every asset in scope for the grid, newest first. */
+export async function listLibrary(filter?: AssetFilter): Promise<Asset[]> {
+  return invoke("list_library", { filter: filter ?? null, newestFirst: true });
+}
+
+/** Counts behind the sidebar. */
+export async function getLibrarySummary(): Promise<LibrarySummary> {
+  return invoke("get_library_summary");
+}
+
+/** Pets grouped by kind, within the filter. */
+export async function getPets(filter?: AssetFilter): Promise<PetGroup[]> {
+  return invoke("get_pets", { filter: filter ?? null });
+}
+
+/** Exact copies and near-identical same-day photos. Can take a while. */
+export async function findDuplicates(): Promise<DuplicateGroup[]> {
+  return invoke("find_duplicates");
+}
+
+/** Recently Deleted for the open folder, newest first. */
+export async function listDeleted(): Promise<DeletedItem[]> {
+  return invoke("list_deleted");
+}
+
+/** Put deleted items back where they were (triggers a rescan). */
+export async function recoverDeleted(ids: number[]): Promise<number> {
+  return invoke("recover_deleted", { ids });
+}
+
+/** Move Recently Deleted items on to the macOS Trash. */
+export async function purgeDeleted(ids: number[]): Promise<number> {
+  return invoke("purge_deleted", { ids });
 }
 
 /** Reveal a file in Finder. */

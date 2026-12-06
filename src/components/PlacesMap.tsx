@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Places } from "../types";
 import { WORLD_LAND } from "../worldLand";
+import { Icon } from "./Icons";
 
 interface Pin {
   country: string;
@@ -83,7 +84,6 @@ export function PlacesMap({
     return out.sort((a, b) => a.count - b.count);
   }, [places]);
 
-  const located = places ? places.total - places.noLocation : 0;
   const hasPins = pins.length > 0;
 
   // The geographic region to frame: the pins' bounding box (padded, with a
@@ -221,18 +221,12 @@ export function PlacesMap({
 
   return (
     <div className="places-map">
-      <div className="places-map-head">
-        <span>
-          {located.toLocaleString()} located
-          {places && places.noLocation > 0
-            ? ` · ${places.noLocation.toLocaleString()} without location`
-            : ""}
-        </span>
-      </div>
+      {/* The located / unlocated counts live in the toolbar's subtitle. */}
       {pins.length === 0 ? (
         <div className="empty" style={{ flex: 1 }}>
-          <div className="glyph">🌍</div>
-          <p>No location data in these assets.</p>
+          <Icon name="globe" size={40} className="empty-icon" />
+          <h2>No locations</h2>
+          <p>None of these photos have GPS data.</p>
         </div>
       ) : (
         <div

@@ -5,6 +5,8 @@ export interface ContextMenuItem {
   onClick: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** Draw a divider above this item. */
+  separator?: boolean;
 }
 
 /**
@@ -17,11 +19,14 @@ export function ContextMenu({
   y,
   items,
   onClose,
+  anchor = "below",
 }: {
   x: number;
   y: number;
   items: ContextMenuItem[];
   onClose: () => void;
+  /** "above" puts the menu's bottom edge at `y` (for footer buttons). */
+  anchor?: "below" | "above";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
@@ -31,9 +36,10 @@ export function ContextMenu({
     if (!el) return;
     const r = el.getBoundingClientRect();
     const nx = Math.min(x, window.innerWidth - r.width - 8);
-    const ny = Math.min(y, window.innerHeight - r.height - 8);
+    const top = anchor === "above" ? y - r.height : y;
+    const ny = Math.min(top, window.innerHeight - r.height - 8);
     setPos({ x: Math.max(8, nx), y: Math.max(8, ny) });
-  }, [x, y]);
+  }, [x, y, anchor]);
 
   useEffect(() => {
     const close = () => onClose();
@@ -53,13 +59,14 @@ export function ContextMenu({
   return (
     <div
       ref={ref}
-      className="context-menu"
+      className={`context-menu${anchor === "above" ? " from-below" : ""}`}
       role="menu"
       style={{ left: pos.x, top: pos.y }}
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {items.map((it, i) => (
+      {items.map((it, i) => [
+        it.separator ? <div key={`s${i}`} className="ctx-sep" role="separator" /> : null,
         <button
           key={i}
           role="menuitem"
@@ -71,8 +78,8 @@ export function ContextMenu({
           }}
         >
           {it.label}
-        </button>
-      ))}
+        </button>,
+      ])}
     </div>
   );
 }

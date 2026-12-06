@@ -15,11 +15,21 @@
         "title": "Trove",
         "width": 1240,
         "height": 820,
-        "minWidth": 760,
+        "minWidth": 820,
         "minHeight": 500,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 20, "y": 26 }
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 22
+        },
+        "transparent": true,
+        "windowEffects": {
+          "effects": [
+            "sidebar"
+          ],
+          "state": "followsWindowActiveState"
+        }
       }
     ],
     "security": {
@@ -27,11 +37,17 @@
       "assetProtocol": {
         "enable": true,
         "scope": {
-          "allow": ["**", "/**", "$HOME/**", "/Volumes/**"],
+          "allow": [
+            "**",
+            "/**",
+            "$HOME/**",
+            "/Volumes/**"
+          ],
           "requireLiteralLeadingDot": false
         }
       }
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,
@@ -40,7 +56,9 @@
     "macOS": {
       "signingIdentity": "-"
     },
-    "resources": ["bin/vision-helper"],
+    "resources": [
+      "bin/vision-helper"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

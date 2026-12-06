@@ -1,5 +1,6 @@
 import type { AssetFilter, Kind } from "../types";
 import { prettyScene } from "./FiltersMenu";
+import { Icon } from "./Icons";
 
 const KIND_LABEL: Record<Kind, string> = {
   image: "Photos",
@@ -29,7 +30,7 @@ export function FilterChips({
   if (filter.favorite)
     chips.push({
       key: "fav",
-      label: "⭐ Favorites",
+      label: "Favourites",
       clear: () => onChange({ ...filter, favorite: false }),
     });
   if (filter.orientation)
@@ -69,7 +70,7 @@ export function FilterChips({
         <span key={c.key} className="fc-chip">
           {c.label}
           <button onClick={c.clear} aria-label={`Remove ${c.label}`}>
-            ✕
+            <Icon name="close" size={10} />
           </button>
         </span>
       ))}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { faceThumbKey, peekThumb, requestFaceThumb } from "../thumbQueue";
 import type { FaceBox } from "../types";
+import { Icon } from "./Icons";
 
 export function FaceThumb({
   path,
@@ -26,7 +27,7 @@ export function FaceThumb({
 
   return (
     <span className="face-thumb">
-      {url ? <img src={url} loading="lazy" alt="" draggable={false} /> : "🙂"}
+      {url ? <img src={url} loading="lazy" alt="" draggable={false} /> : <Icon name="person" size={28} />}
     </span>
   );
 }

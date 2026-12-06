@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Icon } from "./components/Icons";
 
 export interface ToastAction {
   label: string;
@@ -110,7 +111,7 @@ export function Toaster() {
             aria-label="Dismiss"
             onClick={() => dismissToast(t.id)}
           >
-            ✕
+            <Icon name="close" size={11} />
           </button>
           {/* Runs the length of the toast over its lifetime, so an undoable
               action shows how long is left to change your mind. Pure CSS —

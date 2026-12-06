@@ -12,6 +12,7 @@ import {
   subYears,
 } from "date-fns";
 import type { DateRange } from "../types";
+import { Icon } from "./Icons";
 
 interface Props {
   range: DateRange;
@@ -145,7 +146,7 @@ export function CalendarPicker({ range, onChange }: Props) {
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <span>🗓️</span>
+        <Icon name="calendar" size={15} />
         <span>{label}</span>
         <svg className="chip-caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M6 9l6 6 6-6" />

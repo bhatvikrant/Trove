@@ -19,6 +19,7 @@ import {
 } from "../types";
 import { showToast } from "../toast";
 import { MonthDayPicker } from "./MonthDayPicker";
+import { Icon } from "./Icons";
 
 const KINDS: { id: Kind; label: string }[] = [
   { id: "image", label: "Photos" },
@@ -63,7 +64,7 @@ function PersonChip({
       aria-pressed={selected}
     >
       <span className="ss-person-face">
-        {url ? <img src={url} alt="" /> : "🙂"}
+        {url ? <img src={url} alt="" /> : <Icon name="person" size={22} />}
       </span>
       <span className="ss-person-name">{person.name ?? "Unnamed"}</span>
     </button>
@@ -186,7 +187,7 @@ export function SlideshowSetup({ onClose, onStart, initial }: Props) {
         <div className="modal-head">
           <h2 id="ss-setup-title">Slideshow</h2>
           <button className="btn icon" onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={14} />
           </button>
         </div>
 
@@ -211,7 +212,7 @@ export function SlideshowSetup({ onClose, onStart, initial }: Props) {
                   checked={config.favoriteOnly}
                   onChange={() => set({ favoriteOnly: !config.favoriteOnly })}
                 />
-                ⭐ Favorites
+                Favourites
               </label>
             </div>
             <p className="ss-hint">Leave media unchecked to include everything.</p>
@@ -252,7 +253,7 @@ export function SlideshowSetup({ onClose, onStart, initial }: Props) {
                         }
                         title={added ? "Already added" : "Add to slideshow"}
                       >
-                        {added ? "✓ " : "+ "}
+                        <Icon name={added ? "check" : "plus"} size={12} />
                         {o.label ?? `${MONTHS[o.month - 1]} ${o.day}`}
                       </button>
                     );
@@ -266,9 +267,9 @@ export function SlideshowSetup({ onClose, onStart, initial }: Props) {
                 <div className="ss-chips">
                   {config.specialDates.map((sd) => (
                     <span key={`${sd.month}-${sd.day}`} className="fc-chip">
-                      🎉 {MONTHS[sd.month - 1]} {sd.day}
+                      {MONTHS[sd.month - 1]} {sd.day}
                       <button aria-label="Remove date" onClick={() => removeDate(sd)}>
-                        ✕
+                        <Icon name="close" size={10} />
                       </button>
                     </span>
                   ))}
@@ -361,7 +362,7 @@ export function SlideshowSetup({ onClose, onStart, initial }: Props) {
                       {p.name}
                     </button>
                     <button aria-label="Delete preset" onClick={() => removePreset(p)}>
-                      ✕
+                      <Icon name="close" size={10} />
                     </button>
                   </span>
                 ))}
@@ -381,7 +382,7 @@ export function SlideshowSetup({ onClose, onStart, initial }: Props) {
             disabled={!canStart}
             onClick={() => onStart(config)}
           >
-            ▶ Start
+            <Icon name="play" size={11} /> Start
           </button>
         </div>
       </div>

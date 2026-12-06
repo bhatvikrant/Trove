@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SavedSpecialDate } from "../types";
 import { MonthDayPicker } from "./MonthDayPicker";
+import { Icon } from "./Icons";
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -30,7 +31,6 @@ export function OccasionsView({ occasions, onAdd, onDelete, onPlay }: Props) {
   return (
     <div className="occasions-view">
       <header className="occ-head">
-        <h2>Occasions</h2>
         <p>
           Save birthdays, anniversaries, and other special days. Play a
           slideshow of that day’s photos from every year.
@@ -41,7 +41,7 @@ export function OccasionsView({ occasions, onAdd, onDelete, onPlay }: Props) {
         <MonthDayPicker value={date} onChange={(m, d) => setDate({ month: m, day: d })} />
         <input
           type="text"
-          className="sidebar-search occ-label"
+          className="field occ-label"
           placeholder="Label (e.g. Mom’s birthday)"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
@@ -59,7 +59,7 @@ export function OccasionsView({ occasions, onAdd, onDelete, onPlay }: Props) {
         </div>
       ) : occasions.length === 0 ? (
         <div className="empty" style={{ flex: 1 }}>
-          <div className="glyph">🎉</div>
+          <Icon name="calendar" size={40} className="empty-icon" />
           <h2>No occasions yet</h2>
           <p>Add a date above to start collecting its memories.</p>
         </div>
@@ -73,7 +73,7 @@ export function OccasionsView({ occasions, onAdd, onDelete, onPlay }: Props) {
                 aria-label="Delete occasion"
                 title="Delete"
               >
-                ✕
+                <Icon name="close" size={11} />
               </button>
               <div className="occ-top">
                 <div className="occ-cal" aria-hidden="true">
@@ -95,7 +95,7 @@ export function OccasionsView({ occasions, onAdd, onDelete, onPlay }: Props) {
                 onClick={() => onPlay(o)}
                 title={o.count === 0 ? "No photos from this day yet" : "Play slideshow"}
               >
-                ▶ Play slideshow
+                <Icon name="play" size={11} /> Play Slideshow
               </button>
             </div>
           ))}

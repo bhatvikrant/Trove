@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getFacets } from "../api";
 import type { AssetFilter, Facets, Kind, Orientation } from "../types";
+import { Icon } from "./Icons";
 
 const KINDS: { id: Kind; label: string }[] = [
   { id: "image", label: "Photos" },
@@ -76,9 +77,7 @@ export function FiltersMenu({
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
-        </svg>
+        <Icon name="filter" size={15} />
         <span>Filters</span>
         {n > 0 && <span className="filter-count">{n}</span>}
         <svg className="chip-caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -146,7 +145,7 @@ export function FiltersMenu({
                 checked={filter.favorite}
                 onChange={() => onChange({ ...filter, favorite: !filter.favorite })}
               />
-              ⭐ Favorites only
+              Favourites only
             </label>
           </section>
 

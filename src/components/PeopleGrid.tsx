@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Person } from "../types";
 import { FaceThumb } from "./FaceThumb";
+import { Icon } from "./Icons";
 
 interface DragState {
   source: number;
@@ -72,12 +73,11 @@ export function PeopleGrid({
   if (people.length === 0) {
     return (
       <div className="empty" style={{ flex: 1 }}>
-        <div className="glyph">🧑‍🤝‍🧑</div>
+        <Icon name="people" size={40} className="empty-icon" />
         <h2>No people yet</h2>
         <p>
-          People appear here once your photos have been analyzed. Recognition is
-          best-effort — drag one face onto another to merge them, and
-          double-click a name to label them.
+          Faces show up here once Trove has analysed your photos. Drag one face
+          onto another to merge them, and double-click a name to change it.
         </p>
       </div>
     );

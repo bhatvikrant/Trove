@@ -82,6 +82,12 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         "ALTER TABLE assets ADD COLUMN place_country TEXT",
         "ALTER TABLE assets ADD COLUMN ocr TEXT",
         "ALTER TABLE assets ADD COLUMN vision_done INTEGER NOT NULL DEFAULT 0",
+        // When the file landed in the folder (later of birth/modified time),
+        // for "Recently Saved". Filled by the next scan; mtime until then.
+        "ALTER TABLE assets ADD COLUMN saved_ts INTEGER",
+        // Content hash, computed lazily for files that share a size with
+        // another (duplicate detection). Cleared when the file changes.
+        "ALTER TABLE assets ADD COLUMN content_hash TEXT",
         // How long the last completed analysis of this folder took, and when it
         // finished — so the app can still report it after a restart.
         "ALTER TABLE recents ADD COLUMN analysis_ms INTEGER",
@@ -93,6 +99,22 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         "CREATE INDEX IF NOT EXISTS idx_assets_favorite ON assets(favorite);
          CREATE INDEX IF NOT EXISTS idx_assets_camera ON assets(camera);
          CREATE INDEX IF NOT EXISTS idx_assets_place ON assets(place_country, place_city);
+         CREATE INDEX IF NOT EXISTS idx_assets_size ON assets(size);
+
+         -- Recently Deleted: files Trove moved into the folder's hidden
+         -- `.trove-deleted` bin. They wait there 30 days (recoverable), then
+         -- go to the macOS Trash. Rows are scoped to the folder by `root`.
+         CREATE TABLE IF NOT EXISTS deleted_assets (
+            id          INTEGER PRIMARY KEY,
+            orig_path   TEXT NOT NULL,
+            bin_path    TEXT NOT NULL, -- where it waits inside the folder
+            name        TEXT NOT NULL,
+            kind        TEXT NOT NULL,
+            size        INTEGER NOT NULL,
+            capture_ts  INTEGER NOT NULL,
+            deleted_at  INTEGER NOT NULL,
+            root        TEXT           -- folder that was open when deleted
+         );
 
          CREATE TABLE IF NOT EXISTS asset_labels (
             asset_id INTEGER NOT NULL,

@@ -8,7 +8,7 @@ bridge — the UI never touches the disk directly; it asks the Rust side.
 ```mermaid
 flowchart LR
     subgraph WebView["WKWebView — React / TypeScript"]
-        UI["Components<br/>(tree, preview, lenses, filters)"]
+        UI["Components<br/>(sidebar, grid, viewer, filters)"]
         API["api.ts<br/>(typed invoke wrappers)"]
     end
     subgraph Core["Rust core (Tauri)"]
@@ -35,7 +35,7 @@ flowchart LR
 
 | Piece | Where | Responsibility |
 | --- | --- | --- |
-| **UI** | `src/` | React components + state; renders the tree, preview, lenses, filters. Pure presentation + user intent. |
+| **UI** | `src/` | React components + state; renders the sidebar, photo grid, viewer, filters. Pure presentation + user intent. |
 | **IPC layer** | `src/api.ts` | One typed async wrapper per backend command. The only place `invoke()` is called. |
 | **Command handlers** | `src-tauri/src/main.rs` | ~25 `#[tauri::command]` functions. Own `AppState` (the DB connection, cache dir, current root, indexing generation). |
 | **Indexer** | `src-tauri/src/indexer.rs` | Runs on a background thread with its *own* DB connection. Walks the folder, extracts metadata, drives the Vision pass. |
@@ -67,7 +67,7 @@ sequenceDiagram
     IDX->>DB: write .trove sidecar back
 ```
 
-The UI subscribes to progress **events** and re-queries the tree as they arrive, so
+The UI subscribes to progress **events** and re-queries the grid as they arrive, so
 results stream in while indexing continues.
 
 ## Module map (Rust)
@@ -94,12 +94,15 @@ All commands are registered in `main.rs`'s `invoke_handler!` and wrapped in `src
 | `list_assets` | Assets for a given day/kind (or the whole filter) |
 | `search_assets` | Name **or** OCR-text search across the index |
 | `get_thumb` / `get_preview` / `get_face_thumb` | On-demand cached JPEG (returns a `data:`/asset URL) |
-| `rename_asset` / `delete_asset` / `reveal_in_finder` | File operations (delete → Trash) |
+| `rename_asset` / `reveal_in_finder` | File operations |
+| `list_library` / `get_library_summary` | The grid for any collection; the sidebar's counts |
+| `get_pets` / `find_duplicates` | Pets by kind; exact and near-identical duplicate groups |
+| `delete_asset` / `list_deleted` / `recover_deleted` / `purge_deleted` | Recently Deleted (a 30-day bin in `.trove-deleted/`) |
 | `get_recent_folders` / `remove_recent` / `get_quick_locations` | Welcome-screen data |
 | `get_facets` | Distinct cameras / formats / scene labels for the Filters popover |
 | `set_favorite` | Star / unstar an asset |
-| `get_places` / `list_place_assets` | Places lens: country→city rollup + a place's assets |
-| `get_people` / `list_person_assets` / `rename_person` / `merge_people` | People lens |
+| `get_places` / `list_place_assets` | Map: country→city rollup + a place's assets |
+| `get_people` / `list_person_assets` / `rename_person` / `merge_people` | People & Pets |
 | `get_settings` / `set_vision_quality` / `set_store_in_folder` | Settings |
 
 ### Events (Rust → UI)

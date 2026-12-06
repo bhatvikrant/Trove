@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { assetUrl, getPreview } from "../api";
 import type { SlideshowConfig, SlideshowItem } from "../types";
+import { Icon } from "./Icons";
 
 // Resolve a screen-sized image URL (falls back to the original).
 const urlCache = new Map<string, string>();
@@ -205,7 +206,7 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
         )}
         {item.kind === "audio" && (
           <div className="ss-audio">
-            <div className="ss-audio-glyph">🎵</div>
+            <div className="ss-audio-glyph"><Icon name="audio" size={64} /></div>
             <div className="ss-audio-name">{item.name}</div>
             <audio src={assetUrl(item.path)} autoPlay controls onEnded={() => go(1)} />
           </div>
@@ -215,7 +216,7 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
         )}
         {item.kind === "other" && (
           <div className="ss-audio">
-            <div className="ss-audio-glyph">📎</div>
+            <div className="ss-audio-glyph"><Icon name="file" size={64} /></div>
             <div className="ss-audio-name">{item.name}</div>
           </div>
         )}
@@ -247,12 +248,12 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
       )}
 
       <button className="ss-exit" title="Exit (Esc)" aria-label="Exit slideshow" onClick={onClose}>
-        ✕
+        <Icon name="close" size={16} />
       </button>
 
       <div className={`ss-controls${controls ? "" : " hidden"}`}>
         <button className="ss-ctl" title="Previous (←)" aria-label="Previous" onClick={() => go(-1)}>
-          ‹
+          <Icon name="chevronLeft" size={18} />
         </button>
         <button
           className="ss-ctl play"
@@ -260,10 +261,10 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
           aria-label={playing ? "Pause" : "Play"}
           onClick={() => setPlaying((p) => !p)}
         >
-          {playing ? "❙❙" : "▶"}
+          <Icon name={playing ? "pause" : "play"} size={16} />
         </button>
         <button className="ss-ctl" title="Next (→)" aria-label="Next" onClick={() => go(1)}>
-          ›
+          <Icon name="chevronRight" size={18} />
         </button>
         <div className="ss-count">
           {idx + 1} / {items.length}
@@ -280,7 +281,7 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
           aria-label="Toggle fullscreen"
           onClick={toggleFullscreen}
         >
-          ⛶
+          <Icon name="fullscreen" size={16} />
         </button>
       </div>
     </div>

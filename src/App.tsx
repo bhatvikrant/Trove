@@ -1,37 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Navbar } from "./components/Navbar";
-import { DateTree } from "./components/DateTree";
-import { PreviewPane } from "./components/PreviewPane";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { message } from "@tauri-apps/plugin-dialog";
+import { confirm, message } from "@tauri-apps/plugin-dialog";
+import { Sidebar } from "./components/Sidebar";
+import { Toolbar, ZOOM_STEPS, type Segment } from "./components/Toolbar";
+import { PhotoGrid, type PhotoGridHandle } from "./components/PhotoGrid";
+import { Moments } from "./components/Moments";
+import { Viewer } from "./components/Viewer";
+import { PeoplePets } from "./components/PeoplePets";
+import { DuplicatesView } from "./components/DuplicatesView";
+import { DeletedView } from "./components/DeletedView";
 import { EmptyState } from "./components/EmptyState";
 import { FilterChips } from "./components/FilterChips";
-import { LensSwitcher } from "./components/LensSwitcher";
-import { PlacesTree } from "./components/PlacesTree";
+import { activeFacetCount } from "./components/FiltersMenu";
 import { PlacesMap } from "./components/PlacesMap";
-import { PeopleTree } from "./components/PeopleTree";
-import { PeopleGrid } from "./components/PeopleGrid";
 import { SettingsModal } from "./components/SettingsModal";
-import { StatusBar } from "./components/StatusBar";
 import { SlideshowSetup } from "./components/SlideshowSetup";
 import { SlideshowPlayer } from "./components/SlideshowPlayer";
 import { OccasionsView } from "./components/OccasionsView";
-import { OccasionsSidebar } from "./components/OccasionsSidebar";
+import { Icon, type IconName } from "./components/Icons";
 import { folderName } from "./paths";
-import { showToast, dismissToast, Toaster } from "./toast";
+import { showToast, Toaster } from "./toast";
 import {
+  addSpecialDate,
   cancelIndexing,
   deleteAsset,
-  getDateTree,
+  deleteSpecialDate,
+  findDuplicates,
   getIndexStatus,
   getLastAnalysis,
+  getLibrarySummary,
   getPeople,
+  getPets,
   getPlaces,
-  addSpecialDate,
-  deleteSpecialDate,
-  listSpecialDates,
+  listDeleted,
+  listLibrary,
+  listPersonAssets,
+  listPlaceAssets,
   listSlideshowAssets,
+  listSpecialDates,
   mergePeople,
   onAnalysisDone,
   onIndexCancelled,
@@ -39,10 +46,15 @@ import {
   onMenuOpenFolder,
   onMenuSettings,
   onVisionProgress,
+  openInFinder,
   pickFolder,
+  purgeDeleted,
+  recoverDeleted,
   renameAsset,
   renamePerson,
   rescan,
+  revealInFinder,
+  searchAssets,
   setFavorite,
   setRoot,
 } from "./api";
@@ -52,45 +64,41 @@ import {
   type AnalysisRun,
   type Asset,
   type AssetFilter,
-  type DateTree as DateTreeData,
+  type DeletedItem,
+  type DuplicateGroup,
   type IndexProgress,
   type IndexStatus,
-  type Lens,
+  type LibrarySummary,
   type Person,
+  type PetGroup,
   type Places,
   type SavedSpecialDate,
+  type SearchHit,
   type SlideshowConfig,
   type SlideshowItem,
+  type View,
   type VisionProgress,
 } from "./types";
 
 /**
- * How a run in flight describes itself. Shared by the status bar and the
+ * How a run in flight describes itself. Shared by the sidebar footer and the
  * welcome screen's folder tile so the two can't drift apart.
  *
  * The index pass has two halves that report different numbers: the walk only
  * moves `scanned` and doesn't know the total until it ends, and the metadata
- * pass then climbs `indexed` towards it. Reading `indexed` during the walk is
- * how this said "0 assets" for the whole of a long scan.
+ * pass then climbs `indexed` towards it.
  */
-function runLabel(
-  progress: IndexProgress | null,
-  vision: VisionProgress | null
-): string {
+function runLabel(progress: IndexProgress | null, vision: VisionProgress | null): string {
   if (vision) {
-    return `Analyzing photos… ${vision.processed.toLocaleString()} of ${vision.total.toLocaleString()}`;
+    return `Analysing photos… ${vision.processed.toLocaleString()} of ${vision.total.toLocaleString()}`;
   }
   if (progress && !progress.done) {
     return progress.total
-      ? `Indexing… ${progress.indexed.toLocaleString()} of ${progress.total.toLocaleString()} assets`
-      : `Scanning… ${progress.scanned.toLocaleString()} assets found`;
+      ? `Indexing… ${progress.indexed.toLocaleString()} of ${progress.total.toLocaleString()}`
+      : `Scanning… ${progress.scanned.toLocaleString()} found`;
   }
-  // Between the two passes neither reports, but the run is still going.
-  return "Analyzing…";
+  return "Analysing…";
 }
-
-/** How long a delete stays undoable before the file actually goes to Trash. */
-const UNDO_MS = 6000;
 
 /** Optimistic progress shown between asking for a scan and the first event. */
 const pendingIndex = (root: string): IndexProgress => ({
@@ -103,266 +111,174 @@ const pendingIndex = (root: string): IndexProgress => ({
   done: false,
 });
 
+/** Views that show a grid of assets, and how each scopes the filter. */
+function gridScope(view: View, f: AssetFilter): AssetFilter | null {
+  switch (view.id) {
+    case "library":
+      return f;
+    case "favorites":
+      return { ...f, favorite: true };
+    case "recent":
+      return { ...f, collection: "recent" };
+    case "screenshots":
+      return { ...f, collection: "screenshots" };
+    case "videos":
+      return { ...f, kinds: ["video"] };
+    case "photos":
+      return { ...f, kinds: ["image"] };
+    case "audio":
+      return { ...f, kinds: ["audio"] };
+    case "pdfs":
+      return { ...f, kinds: ["pdf"] };
+    case "pets":
+      return { ...f, collection: view.key };
+    case "person":
+    case "place":
+      return f;
+    default:
+      return null;
+  }
+}
+
+const VIEW_META: Record<View["id"], { title: string; icon: IconName; empty: string; hint: string }> = {
+  library: { title: "Library", icon: "library", empty: "No photos or videos yet", hint: "Everything Trove finds in this folder shows up here, newest first." },
+  favorites: { title: "Favourites", icon: "heart", empty: "No Favourites", hint: "Select a photo and press . (full stop), or click the heart, to add it here." },
+  recent: { title: "Recently Saved", icon: "recent", empty: "Nothing saved recently", hint: "Files added to this folder in the last 30 days appear here." },
+  map: { title: "Map", icon: "map", empty: "No places yet", hint: "Photos with location data appear on the map." },
+  videos: { title: "Videos", icon: "video", empty: "No Videos", hint: "Videos in this folder appear here." },
+  screenshots: { title: "Screenshots", icon: "screenshot", empty: "No Screenshots", hint: "Screenshots from your Mac, iPhone and screenshot apps are gathered here automatically." },
+  people: { title: "People & Pets", icon: "people", empty: "", hint: "" },
+  photos: { title: "Photos", icon: "photo", empty: "No Photos", hint: "Still images in this folder appear here." },
+  audio: { title: "Audio", icon: "audio", empty: "No Audio", hint: "Audio files in this folder appear here." },
+  pdfs: { title: "PDFs", icon: "pdf", empty: "No PDFs", hint: "PDF documents in this folder appear here." },
+  occasions: { title: "Occasions", icon: "calendar", empty: "", hint: "" },
+  duplicates: { title: "Duplicates", icon: "duplicates", empty: "", hint: "" },
+  deleted: { title: "Recently Deleted", icon: "trash", empty: "", hint: "" },
+  person: { title: "Person", icon: "people", empty: "No photos", hint: "No photos of this person match the current filters." },
+  pets: { title: "Pets", icon: "paw", empty: "No photos", hint: "No photos match the current filters." },
+  place: { title: "Place", icon: "pin", empty: "No photos", hint: "No photos from this place match the current filters." },
+};
+
+const ZOOM_KEY = "trove.grid.zoom";
+const SEGMENT_KEY = "trove.library.segment";
+const SIDEBAR_KEY = "trove.sidebar.hidden";
+
+/** Delimiters the backend wraps matched words in (see `fts::MARK_OPEN`). */
+const MARK_OPEN = "\u0001";
+const MARK_CLOSE = "\u0002";
+
+function Snippet({ text }: { text: string }) {
+  const parts: React.ReactNode[] = [];
+  let rest = text;
+  let k = 0;
+  while (rest.length) {
+    const a = rest.indexOf(MARK_OPEN);
+    if (a < 0) {
+      parts.push(rest);
+      break;
+    }
+    const b = rest.indexOf(MARK_CLOSE, a);
+    parts.push(rest.slice(0, a));
+    parts.push(<mark key={k++}>{rest.slice(a + 1, b < 0 ? undefined : b)}</mark>);
+    rest = b < 0 ? "" : rest.slice(b + 1);
+  }
+  return <>{parts}</>;
+}
+
+interface ViewerState {
+  id: number;
+  from: DOMRect | null;
+  renaming: boolean;
+  /** A fixed sequence to step through (a duplicates group); else the grid's. */
+  list: Asset[] | null;
+}
+
 export default function App() {
   const [root, setRootPath] = useState<string | null>(null);
   const [progress, setProgress] = useState<IndexProgress | null>(null);
   // The folder the run in flight belongs to, or null when nothing is indexing.
   // Deliberately separate from `root`: indexing keeps going after the user
   // returns to the welcome screen, and starts before a folder is open when a
-  // launch resumes the last one — in both cases this is the only handle the UI
-  // has on which recent-folder tile the progress belongs to.
+  // launch resumes the last one.
   const [indexRoot, setIndexRoot] = useState<string | null>(null);
-  const [filter, setFilter] = useState<AssetFilter>(EMPTY_FILTER);
-  const [lens, setLens] = useState<Lens>("date");
-  const [places, setPlaces] = useState<Places | null>(null);
-  const [focusPlace, setFocusPlace] = useState<{ country: string; city?: string } | null>(null);
-  const [people, setPeople] = useState<Person[] | null>(null);
-  const [focusPerson, setFocusPerson] = useState<{ clusterId: number } | null>(null);
-  const [tree, setTree] = useState<DateTreeData | null>(null);
   const [vision, setVision] = useState<VisionProgress | null>(null);
-  // Analysis timing: when the run in flight started (wall clock, null when
-  // nothing is running), how long it has been going, and the last run that
-  // finished — the latter comes from the db, so it outlives the session.
   const [runStart, setRunStart] = useState<number | null>(null);
-  const [elapsedMs, setElapsedMs] = useState(0);
   const [lastAnalysis, setLastAnalysis] = useState<AnalysisRun | null>(null);
-  const [selected, setSelected] = useState<Asset | null>(null);
-  const [sidebarW, setSidebarW] = useState(340);
-  const [loadingTree, setLoadingTree] = useState(false);
-  // The ordered assets currently visible in the tree, reported up by DateTree,
-  // so the preview pane can step to the one before/after the selected asset.
-  const [visibleAssets, setVisibleAssets] = useState<Asset[]>([]);
-  // Bumped after a rename/delete to force the tree to re-fetch cached lists.
+
+  const [view, setView] = useState<View>({ id: "library" });
+  const [segment, setSegment] = useState<Segment>(
+    () => (localStorage.getItem(SEGMENT_KEY) as Segment) || "all"
+  );
+  const [yearFocus, setYearFocus] = useState<number | null>(null);
+  const pendingMonth = useRef<{ year: number; month: number } | null>(null);
+  const [zoom, setZoom] = useState(() => {
+    const z = Number(localStorage.getItem(ZOOM_KEY));
+    return Number.isInteger(z) && z >= 0 && z < ZOOM_STEPS.length ? z : 2;
+  });
+  const [sidebarHidden, setSidebarHidden] = useState(
+    () => localStorage.getItem(SIDEBAR_KEY) === "1"
+  );
+  const [filter, setFilter] = useState<AssetFilter>(EMPTY_FILTER);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+
+  const [assets, setAssets] = useState<Asset[] | null>(null);
+  const [summary, setSummary] = useState<LibrarySummary | null>(null);
+  const [places, setPlaces] = useState<Places | null>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [pets, setPets] = useState<PetGroup[] | null>(null);
+  const [occasions, setOccasions] = useState<SavedSpecialDate[] | null>(null);
+  const [dups, setDups] = useState<DuplicateGroup[] | null>(null);
+  const [deleted, setDeleted] = useState<DeletedItem[] | null>(null);
+  const [deletedSel, setDeletedSel] = useState<Set<number>>(new Set());
+  const [gridSel, setGridSel] = useState(0);
+
+  const [viewer, setViewer] = useState<ViewerState | null>(null);
+  // Bumped after anything that changes what's indexed (rename, delete,
+  // favourite, a scan landing) so every view refetches.
   const [dataVersion, setDataVersion] = useState(0);
-  // True while a folder is being dragged over the window.
+  const bump = useCallback(() => setDataVersion((v) => v + 1), []);
+
   const [dragging, setDragging] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // Saved occasions (recurring special dates) for the Occasions lens.
-  const [occasions, setOccasions] = useState<SavedSpecialDate[] | null>(null);
-  // Slideshow: the setup modal, then the resolved items being played.
   const [slideshowSetup, setSlideshowSetup] = useState(false);
-  const [slideshow, setSlideshow] = useState<{
-    items: SlideshowItem[];
-    config: SlideshowConfig;
-  } | null>(null);
-  // True in native macOS fullscreen, where the traffic lights are hidden and the
-  // navbar can reclaim the left inset that normally clears them.
+  const [slideshow, setSlideshow] = useState<{ items: SlideshowItem[]; config: SlideshowConfig } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  // Asset ids hidden from the tree while their deletion is pending undo.
-  const [hiddenIds, setHiddenIds] = useState<Set<number>>(new Set());
-  // Deletes awaiting their undo window, by asset id. Several can be in flight
-  // at once — clearing out a handful of files in a row shouldn't make each
-  // delete cut the previous one's undo short — and each keeps its own commit
-  // timer and the id of its "Moved to Trash" toast so undo can dismiss it.
-  const pendingRef = useRef(
-    new Map<number, { asset: Asset; timer: number; toastId: number }>()
-  );
 
-  const handleRename = useCallback(
-    async (asset: Asset, newName: string) => {
-      const trimmed = newName.trim();
-      if (!trimmed || trimmed === asset.name) return;
-      try {
-        const updated = await renameAsset(asset.path, trimmed);
-        setSelected((cur) => (cur && cur.id === updated.id ? updated : cur));
-        setDataVersion((v) => v + 1);
-        showToast(`Renamed to “${trimmed}”`, { kind: "success" });
-      } catch (e) {
-        await message(String(e), { title: "Couldn’t rename", kind: "error" });
-      }
-    },
-    []
-  );
-
-  const position = useMemo(() => {
-    if (!selected) return null;
-    const index = visibleAssets.findIndex((a) => a.id === selected.id);
-    return index < 0 ? null : { index, total: visibleAssets.length };
-  }, [selected, visibleAssets]);
-
-  // The assets immediately before/after the selected one — the preview pane
-  // prefetches these so stepping is instant.
-  const neighbors = useMemo(() => {
-    if (!position || visibleAssets.length < 2) return { prev: null, next: null };
-    const n = visibleAssets.length;
-    return {
-      prev: visibleAssets[(position.index - 1 + n) % n],
-      next: visibleAssets[(position.index + 1) % n],
-    };
-  }, [position, visibleAssets]);
-
-  // Move selection to the asset `delta` steps away, wrapping around the ends.
-  const selectRelative = useCallback(
-    (delta: number) => {
-      setSelected((cur) => {
-        if (!cur || visibleAssets.length === 0) return cur;
-        const idx = visibleAssets.findIndex((a) => a.id === cur.id);
-        if (idx < 0) return cur;
-        const n = visibleAssets.length;
-        return visibleAssets[(idx + delta + n) % n];
-      });
-    },
-    [visibleAssets]
-  );
-
-  // Keep a ref so the debounced tree refresh always sees the latest filter.
+  const gridRef = useRef<PhotoGridHandle>(null);
+  const rootRef = useRef(root);
+  rootRef.current = root;
   const filterRef = useRef(filter);
   filterRef.current = filter;
 
-  // The folder drop-to-open is only for the welcome screen; a ref lets the
-  // once-registered drag handler see whether a folder is already open (so it
-  // doesn't collide with in-app dragging, e.g. merging faces).
-  const rootRef = useRef(root);
-  rootRef.current = root;
+  useEffect(() => localStorage.setItem(ZOOM_KEY, String(zoom)), [zoom]);
+  useEffect(() => localStorage.setItem(SEGMENT_KEY, segment), [segment]);
+  useEffect(() => localStorage.setItem(SIDEBAR_KEY, sidebarHidden ? "1" : "0"), [sidebarHidden]);
 
-  const refreshTree = useCallback(async () => {
-    setLoadingTree(true);
-    try {
-      const t = await getDateTree(filterRef.current);
-      setTree(t);
-    } catch (e) {
-      console.error("get_date_tree failed", e);
-    } finally {
-      setLoadingTree(false);
-    }
-  }, []);
+  // ---------- Indexing run bookkeeping ----------
 
-  const handleToggleFavorite = useCallback(async (asset: Asset) => {
-    const next = !asset.favorite;
-    try {
-      await setFavorite(asset.id, next);
-      setSelected((cur) =>
-        cur && cur.id === asset.id ? { ...cur, favorite: next } : cur
-      );
-      setDataVersion((v) => v + 1);
-      showToast(next ? "Added to favorites" : "Removed from favorites");
-    } catch (e) {
-      await message(String(e), { title: "Couldn’t update", kind: "error" });
-    }
-  }, []);
-
-  // Actually move a pending asset to the Trash and drop it from the index.
-  const commitDelete = useCallback(
-    async (asset: Asset) => {
-      try {
-        await deleteAsset(asset.path);
-        setDataVersion((v) => v + 1);
-        refreshTree();
-      } catch (e) {
-        await message(String(e), { title: "Couldn’t delete", kind: "error" });
-      } finally {
-        setHiddenIds((prev) => {
-          const n = new Set(prev);
-          n.delete(asset.id);
-          return n;
-        });
-      }
-    },
-    [refreshTree]
-  );
-
-  // Delete is optimistic + undoable: hide the row immediately, show a toast,
-  // and only move the file to the Trash once the undo window elapses.
-  // Cancel one pending delete and bring its row back.
-  const handleUndo = useCallback((id: number) => {
-    const pending = pendingRef.current.get(id);
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    dismissToast(pending.toastId);
-    pendingRef.current.delete(id);
-    setHiddenIds((prev) => {
-      const n = new Set(prev);
-      n.delete(id);
-      return n;
-    });
-    setSelected(pending.asset);
-  }, []);
-
-  const handleDelete = useCallback(
-    (asset: Asset) => {
-      const pending = pendingRef.current;
-      // Pick a neighbour to select next, before the row disappears. Skip the
-      // ones already on their way out, or deleting a run of files would land
-      // the selection on a row that isn't there any more.
-      const idx = visibleAssets.findIndex((a) => a.id === asset.id);
-      const nextLive = (from: number, step: number) => {
-        for (let i = from; i >= 0 && i < visibleAssets.length; i += step) {
-          const a = visibleAssets[i];
-          if (a.id !== asset.id && !pending.has(a.id)) return a;
-        }
-        return null;
-      };
-      const nextSel =
-        idx < 0 ? null : nextLive(idx + 1, 1) ?? nextLive(idx - 1, -1);
-      setHiddenIds((prev) => new Set(prev).add(asset.id));
-      setSelected((cur) => (cur && cur.id === asset.id ? nextSel : cur));
-      const timer = window.setTimeout(() => {
-        pending.delete(asset.id);
-        commitDelete(asset);
-      }, UNDO_MS);
-      const toastId = showToast(`Moved “${asset.name}” to Trash`, {
-        action: { label: "Undo", onClick: () => handleUndo(asset.id) },
-        duration: UNDO_MS,
-        // Pushed off the stack early: the undo is no longer on offer, so don't
-        // leave the file in limbo on a countdown nobody can see.
-        onEvict: () => {
-          if (!pending.has(asset.id)) return;
-          clearTimeout(timer);
-          pending.delete(asset.id);
-          commitDelete(asset);
-        },
-      });
-      pending.set(asset.id, { asset, timer, toastId });
-    },
-    [visibleAssets, commitDelete, handleUndo]
-  );
-
-  // Commit anything still pending if the app unmounts.
-  useEffect(() => {
-    const pending = pendingRef.current;
-    return () => {
-      for (const p of pending.values()) {
-        clearTimeout(p.timer);
-        deleteAsset(p.asset.path).catch(() => {});
-      }
-      pending.clear();
-    };
-  }, []);
-
-  // The run whose clock is on screen. Progress events carry the backend's own
-  // elapsed time, so the timer starts from the right place even if the UI only
-  // hears about a run that has been going for a while.
   const runIdRef = useRef<number | null>(null);
-  // A run the user stopped. Its worker notices at its next checkpoint, so a
-  // straggler event can still arrive; events tagged with it are ignored.
+  // A run the user stopped; straggler events tagged with it are ignored.
   const stoppedRunRef = useRef<number | null>(null);
-  // The newest run this screen has heard from. Run ids only ever increase, so
-  // anything below it belongs to a run that has already been superseded — its
-  // late events must not put the folder it was scanning back on screen.
+  // Run ids only increase, so anything below the newest is superseded.
   const newestRunRef = useRef(0);
   const indexRootRef = useRef<string | null>(null);
   indexRootRef.current = indexRoot;
 
-  /** True for an event from a run that was stopped or already superseded. */
   const staleEvent = useCallback((runId: number) => {
     if (runId === stoppedRunRef.current || runId < newestRunRef.current) return true;
     newestRunRef.current = runId;
     return false;
   }, []);
-  /** Start the clock the moment the user asks for a scan, before the first event. */
   const beginClock = useCallback(() => {
     runIdRef.current = null;
     setRunStart(Date.now());
-    setElapsedMs(0);
   }, []);
   const startClock = useCallback((runId: number, elapsed: number) => {
-    if (runIdRef.current === runId) return; // same run: keep ticking locally
+    if (runIdRef.current === runId) return;
     runIdRef.current = runId;
     setRunStart(Date.now() - elapsed);
-    setElapsedMs(elapsed);
   }, []);
-
-  /** Forget the run in flight — it finished, was stopped, or never started. */
   const clearRun = useCallback(() => {
     setIndexRoot(null);
     setProgress(null);
@@ -371,18 +287,6 @@ export default function App() {
     runIdRef.current = null;
   }, []);
 
-  // Tick the elapsed time while a run is in flight.
-  useEffect(() => {
-    if (runStart === null) return;
-    const tick = () => setElapsedMs(Date.now() - runStart);
-    tick();
-    const id = window.setInterval(tick, 500);
-    return () => window.clearInterval(id);
-  }, [runStart]);
-
-  // A run finished: stop the clock and keep how long it took. The run may well
-  // belong to a folder that isn't on screen, so only that folder's own status
-  // bar picks up the duration.
   useEffect(() => {
     let un: (() => void) | undefined;
     onAnalysisDone((r) => {
@@ -392,13 +296,12 @@ export default function App() {
       setIndexRoot((cur) => (cur === r.root ? null : cur));
       if (r.root === rootRef.current) {
         setLastAnalysis({ durationMs: r.durationMs, finishedAt: r.finishedAt });
+        bump();
       }
     }).then((fn) => (un = fn));
     return () => un?.();
-  }, [staleEvent]);
+  }, [staleEvent, bump]);
 
-  // A run was stopped before it finished (the user pressed Stop, or the app
-  // closed the folder out from under it).
   useEffect(() => {
     let un: (() => void) | undefined;
     onIndexCancelled((c) => {
@@ -408,7 +311,6 @@ export default function App() {
     return () => un?.();
   }, [clearRun]);
 
-  /** Show a run that was already going when this screen started listening. */
   const adoptStatus = useCallback(
     (s: IndexStatus) => {
       setIndexRoot(s.root);
@@ -424,23 +326,14 @@ export default function App() {
       });
       setVision(
         s.phase === "analyzing"
-          ? {
-              runId: s.runId,
-              root: s.root,
-              elapsedMs: s.elapsedMs,
-              processed: s.processed,
-              total: s.visionTotal,
-              done: false,
-            }
+          ? { runId: s.runId, root: s.root, elapsedMs: s.elapsedMs, processed: s.processed, total: s.visionTotal, done: false }
           : null
       );
     },
     [startClock]
   );
 
-  // Indexing outlives the screen that started it, so on mount ask what's already
-  // running rather than waiting for the next event — at launch the backend
-  // resumes the last folder before this app ever renders.
+  // Indexing outlives the screen that started it, so ask what's running.
   useEffect(() => {
     let dropped = false;
     getIndexStatus()
@@ -454,138 +347,453 @@ export default function App() {
     };
   }, [adoptStatus]);
 
-  // Show the folder's stored analysis time until this session's run replaces it.
   useEffect(() => {
     if (!root) {
       setLastAnalysis(null);
       return;
     }
-    getLastAnalysis()
-      .then(setLastAnalysis)
-      .catch(() => setLastAnalysis(null));
+    getLastAnalysis().then(setLastAnalysis).catch(() => setLastAnalysis(null));
   }, [root]);
 
-  // Subscribe to indexing progress; refresh the tree as items stream in.
+  // Index progress: refresh what's on screen as items stream in, throttled —
+  // the grid refetches the whole list, so not on every event.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    let lastRefresh = 0;
+    let last = 0;
     onIndexProgress((p) => {
       if (staleEvent(p.runId)) return;
       setProgress(p);
-      // `done` here only ends the index pass — photo analysis follows, and the
-      // run isn't over until `analysis-done`.
       setIndexRoot(p.root);
       startClock(p.runId, p.elapsedMs);
-      // The tree is only on screen for the open folder; a run for anything else
-      // (or none, on the welcome screen) has nothing to refresh.
       if (p.root !== rootRef.current) return;
       const now = performance.now();
-      // Throttle live refreshes while scanning; always refresh on completion.
-      if (p.done || now - lastRefresh > 700) {
-        lastRefresh = now;
-        refreshTree();
+      if (p.done || now - last > 2500) {
+        last = now;
+        bump();
       }
     }).then((fn) => (unlisten = fn));
     return () => unlisten?.();
-  }, [refreshTree, startClock, staleEvent]);
+  }, [startClock, staleEvent, bump]);
 
-  // Track Vision (scene/OCR) enrichment progress.
   useEffect(() => {
     let un: (() => void) | undefined;
+    let last = 0;
     onVisionProgress((p) => {
       if (staleEvent(p.runId)) return;
       setVision(p.done ? null : p);
       setIndexRoot(p.root);
       startClock(p.runId, p.elapsedMs);
+      // Analysis feeds Screenshots, Pets and People; refresh those slowly.
+      const now = performance.now();
+      if (p.root === rootRef.current && now - last > 8000) {
+        last = now;
+        bump();
+      }
     }).then((fn) => (un = fn));
     return () => un?.();
-  }, [startClock, staleEvent]);
+  }, [startClock, staleEvent, bump]);
 
-  // Settings… (⌘,) menu.
   useEffect(() => {
     let un: (() => void) | undefined;
     onMenuSettings(() => setSettingsOpen(true)).then((fn) => (un = fn));
     return () => un?.();
   }, []);
 
-  // Re-query the tree whenever the filter changes.
-  useEffect(() => {
-    if (root) refreshTree();
-  }, [filter, root, refreshTree]);
+  // ---------- Data for the current view ----------
 
-  // Re-query places while the Places lens is active.
   useEffect(() => {
-    if (!root || lens !== "places") return;
-    getPlaces(filter)
-      .then(setPlaces)
-      .catch((e) => console.error("get_places failed", e));
-  }, [root, lens, filter, dataVersion, tree]);
+    if (!root) return;
+    getLibrarySummary().then(setSummary).catch(() => {});
+  }, [root, dataVersion]);
 
-  // Re-query people while the People lens is active (refresh as analysis runs).
+  const scope = useMemo(() => gridScope(view, filter), [view, filter]);
+  const viewKey = JSON.stringify(view);
+  const lastViewKey = useRef(viewKey);
+
   useEffect(() => {
-    if (!root || lens !== "people") return;
-    getPeople(filter)
-      .then(setPeople)
-      .catch((e) => console.error("get_people failed", e));
-  }, [root, lens, filter, dataVersion, vision]);
+    if (!root || !scope) return;
+    // A different view starts empty; the same view refreshing keeps showing
+    // what it had until the new list lands, so a live scan doesn't flicker.
+    if (lastViewKey.current !== viewKey) {
+      setAssets(null);
+      lastViewKey.current = viewKey;
+    }
+    let alive = true;
+    const req =
+      view.id === "person"
+        ? listPersonAssets({ clusterId: view.clusterId, filter: scope })
+        : view.id === "place"
+          ? listPlaceAssets({ country: view.country, city: view.city ?? null, filter: scope })
+          : listLibrary(scope);
+    req
+      .then((list) => {
+        if (!alive) return;
+        // Person and place lists come back oldest first; the grid is newest first.
+        setAssets(view.id === "person" || view.id === "place" ? [...list].reverse() : list);
+      })
+      .catch((e) => console.error("listing failed", e));
+    return () => {
+      alive = false;
+    };
+  }, [root, scope, viewKey, dataVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Refresh saved occasions (counts depend on the indexed assets).
+  // Search: debounced, scoped to whatever the current view shows.
+  useEffect(() => {
+    const q = query.trim();
+    if (!root || !q) {
+      setHits(null);
+      return;
+    }
+    let alive = true;
+    const t = window.setTimeout(() => {
+      searchAssets(q, scope ?? filter)
+        .then((r) => alive && setHits(r))
+        .catch((e) => console.error("search failed", e));
+    }, 160);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [query, root, scope, filter, dataVersion]);
+
+  useEffect(() => {
+    if (!root || view.id !== "map") return;
+    getPlaces(filter).then(setPlaces).catch((e) => console.error("get_places failed", e));
+  }, [root, view.id, filter, dataVersion]);
+
+  useEffect(() => {
+    if (!root || view.id !== "people") return;
+    getPeople(filter).then(setPeople).catch((e) => console.error("get_people failed", e));
+    getPets(filter).then(setPets).catch(() => setPets([]));
+  }, [root, view.id, filter, dataVersion]);
+
   const refreshOccasions = useCallback(() => {
     listSpecialDates().then(setOccasions).catch(() => setOccasions([]));
   }, []);
-
-  // Refresh occasions (and their counts) while the Occasions lens is active.
   useEffect(() => {
-    if (!root || lens !== "occasions") return;
-    refreshOccasions();
-  }, [root, lens, dataVersion, tree, refreshOccasions]);
+    if (root && view.id === "occasions") refreshOccasions();
+  }, [root, view.id, dataVersion, refreshOccasions]);
 
-  const handleRenamePerson = useCallback(
-    async (clusterId: number, name: string) => {
+  // Duplicates are found when the view opens, not on every data change —
+  // hashing is real work, and the view edits its own list as you resolve it.
+  const [dupRun, setDupRun] = useState(0);
+  useEffect(() => {
+    if (!root || view.id !== "duplicates") return;
+    let alive = true;
+    setDups(null);
+    findDuplicates()
+      .then((g) => alive && setDups(g))
+      .catch((e) => {
+        console.error("find_duplicates failed", e);
+        if (alive) setDups([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [root, view.id, dupRun]);
+
+  useEffect(() => {
+    if (!root || view.id !== "deleted") return;
+    listDeleted()
+      .then((d) => {
+        setDeleted(d);
+        setDeletedSel((sel) => new Set([...sel].filter((id) => d.some((x) => x.id === id))));
+      })
+      .catch(() => setDeleted([]));
+  }, [root, view.id, dataVersion]);
+
+  // Years/Months → All Photos lands on the month that was picked.
+  useEffect(() => {
+    const m = pendingMonth.current;
+    if (!m || segment !== "all" || !assets) return;
+    pendingMonth.current = null;
+    requestAnimationFrame(() => gridRef.current?.scrollToMonth(m.year, m.month));
+  }, [segment, assets]);
+
+  // ---------- Navigation ----------
+
+  const goTo = useCallback((v: View) => {
+    setViewer(null);
+    setQuery("");
+    setView(v);
+  }, []);
+
+  const searching = query.trim().length > 0;
+  /** What the grid is showing right now — search results or the view's list. */
+  const shown: Asset[] | null = searching ? hits : assets;
+
+  const viewerList = viewer?.list ?? shown ?? [];
+  const viewerIndex = viewer ? viewerList.findIndex((a) => a.id === viewer.id) : -1;
+  const viewerAsset = viewerIndex >= 0 ? viewerList[viewerIndex] : null;
+
+  // The viewed asset left the list (deleted elsewhere, filtered out): close.
+  useEffect(() => {
+    if (viewer && shown && !viewer.list && viewerIndex < 0) setViewer(null);
+  }, [viewer, shown, viewerIndex]);
+
+  const openViewer = useCallback((a: Asset, from: DOMRect | null, list: Asset[] | null = null) => {
+    setViewer({ id: a.id, from, renaming: false, list });
+  }, []);
+
+  const closeViewer = useCallback(() => {
+    const id = viewer?.id;
+    setViewer(null);
+    if (id !== undefined) {
+      requestAnimationFrame(() => {
+        gridRef.current?.revealAsset(id);
+        gridRef.current?.focus();
+      });
+    }
+  }, [viewer]);
+
+  const stepViewer = useCallback(
+    (delta: number) => {
+      if (!viewer || viewerList.length === 0 || viewerIndex < 0) return;
+      const n = viewerList.length;
+      const next = viewerList[(viewerIndex + delta + n) % n];
+      setViewer({ ...viewer, id: next.id, from: null, renaming: false });
+    },
+    [viewer, viewerList, viewerIndex]
+  );
+
+  // ---------- Asset actions ----------
+
+  const patchAssets = useCallback((ids: Set<number>, patch: Partial<Asset>) => {
+    const apply = <T extends Asset>(list: T[] | null) =>
+      list ? list.map((a) => (ids.has(a.id) ? { ...a, ...patch } : a)) : list;
+    setAssets(apply);
+    setHits(apply);
+    setViewer((v) => (v?.list ? { ...v, list: apply(v.list) } : v));
+  }, []);
+
+  const handleFavorite = useCallback(
+    async (list: Asset[], favorite: boolean) => {
+      const ids = new Set(list.map((a) => a.id));
+      patchAssets(ids, { favorite });
       try {
-        await renamePerson(clusterId, name);
-        setPeople((ps) =>
-          ps
-            ? ps.map((p) =>
-                p.clusterId === clusterId ? { ...p, name: name.trim() || null } : p
-              )
-            : ps
-        );
+        for (const a of list) if (a.favorite !== favorite) await setFavorite(a.id, favorite);
         showToast(
-          name.trim() ? `Named “${name.trim()}”` : "Name cleared",
-          { kind: "success" }
+          favorite
+            ? list.length === 1 ? "Added to Favourites" : `Added ${list.length} items to Favourites`
+            : list.length === 1 ? "Removed from Favourites" : `Removed ${list.length} items from Favourites`
         );
+      } catch (e) {
+        await message(String(e), { title: "Couldn’t update favourites", kind: "error" });
+      }
+      bump();
+    },
+    [patchAssets, bump]
+  );
+
+  const handleRename = useCallback(
+    async (asset: Asset, newName: string) => {
+      const trimmed = newName.trim();
+      if (!trimmed || trimmed === asset.name) return;
+      try {
+        const updated = await renameAsset(asset.path, trimmed);
+        patchAssets(new Set([asset.id]), updated);
+        showToast(`Renamed to “${trimmed}”`, { kind: "success" });
+        bump();
       } catch (e) {
         await message(String(e), { title: "Couldn’t rename", kind: "error" });
       }
     },
-    []
+    [patchAssets, bump]
   );
 
-  const handleMergePeople = useCallback(
-    async (source: number, target: number) => {
-      // Optimistically drop the merged-away card, then refetch for exact counts.
-      setPeople((ps) => (ps ? ps.filter((p) => p.clusterId !== source) : ps));
+  const handleRecover = useCallback(
+    async (ids: number[]) => {
+      if (ids.length === 0) return;
       try {
-        await mergePeople(source, target);
-        const fresh = await getPeople(filterRef.current);
-        setPeople(fresh);
-        showToast("Merged people", { kind: "success" });
+        const n = await recoverDeleted(ids);
+        showToast(n === 1 ? "Recovered 1 item" : `Recovered ${n} items`, { kind: "success" });
+        // Recovering triggers a rescan; the progress events refresh the views.
+        setProgress(rootRef.current ? pendingIndex(rootRef.current) : null);
+        setIndexRoot(rootRef.current);
+        beginClock();
       } catch (e) {
-        await message(String(e), { title: "Couldn’t merge", kind: "error" });
-        getPeople(filterRef.current).then(setPeople).catch(() => {});
+        await message(String(e), { title: "Couldn’t recover", kind: "error" });
+      }
+      bump();
+    },
+    [bump, beginClock]
+  );
+
+  /** Move assets to Recently Deleted, with an Undo that puts them back. */
+  const handleDelete = useCallback(
+    async (list: Asset[]) => {
+      if (list.length === 0) return;
+      const ids = new Set(list.map((a) => a.id));
+      // Step the viewer off what's leaving before it disappears.
+      if (viewer && ids.has(viewer.id)) {
+        const at = viewerList.findIndex((a) => a.id === viewer.id);
+        const after = viewerList.slice(at + 1).find((a) => !ids.has(a.id));
+        const before = [...viewerList.slice(0, at)].reverse().find((a) => !ids.has(a.id));
+        const next = after ?? before;
+        setViewer(
+          next
+            ? { ...viewer, id: next.id, from: null, renaming: false, list: viewer.list?.filter((a) => !ids.has(a.id)) ?? null }
+            : null
+        );
+      }
+      const drop = <T extends Asset>(l: T[] | null) => (l ? l.filter((a) => !ids.has(a.id)) : l);
+      setAssets(drop);
+      setHits(drop);
+
+      const binIds: number[] = [];
+      let trashed = 0;
+      for (const a of list) {
+        try {
+          const r = await deleteAsset(a.path);
+          if (r.deletedId !== null) binIds.push(r.deletedId);
+          else trashed++;
+        } catch (e) {
+          await message(String(e), { title: `Couldn’t delete “${a.name}”`, kind: "error" });
+        }
+      }
+      bump();
+      if (binIds.length) {
+        const what = list.length === 1 ? `“${list[0].name}”` : `${binIds.length} items`;
+        showToast(`Moved ${what} to Recently Deleted`, {
+          action: { label: "Undo", onClick: () => handleRecover(binIds) },
+          duration: 6000,
+        });
+      }
+      if (trashed) {
+        showToast(trashed === 1 ? "Moved 1 item to the Trash" : `Moved ${trashed} items to the Trash`);
       }
     },
-    []
+    [viewer, viewerList, bump, handleRecover]
   );
 
-  // Open a folder by path (also used by recents, quick locations, drag-drop).
+  const handleReveal = useCallback((a: Asset) => {
+    revealInFinder(a.path).catch((e) => showToast(String(e), { kind: "error" }));
+  }, []);
+  const handleCopyPath = useCallback((a: Asset) => {
+    navigator.clipboard?.writeText(a.path);
+    showToast("Copied path");
+  }, []);
+  const handleRenameRequest = useCallback((a: Asset) => {
+    setViewer({ id: a.id, from: null, renaming: true, list: null });
+  }, []);
+
+  // ---------- People, occasions, slideshow ----------
+
+  const handleRenamePerson = useCallback(async (clusterId: number, name: string) => {
+    try {
+      await renamePerson(clusterId, name);
+      setPeople((ps) => ps?.map((p) => (p.clusterId === clusterId ? { ...p, name: name.trim() || null } : p)) ?? ps);
+      setView((v) => (v.id === "person" && v.clusterId === clusterId ? { ...v, name: name.trim() || null } : v));
+      showToast(name.trim() ? `Named “${name.trim()}”` : "Name cleared", { kind: "success" });
+    } catch (e) {
+      await message(String(e), { title: "Couldn’t rename", kind: "error" });
+    }
+  }, []);
+
+  const handleMergePeople = useCallback(async (source: number, target: number) => {
+    setPeople((ps) => (ps ? ps.filter((p) => p.clusterId !== source) : ps));
+    try {
+      await mergePeople(source, target);
+      setPeople(await getPeople(filterRef.current));
+      showToast("Merged people", { kind: "success" });
+    } catch (e) {
+      await message(String(e), { title: "Couldn’t merge", kind: "error" });
+      getPeople(filterRef.current).then(setPeople).catch(() => {});
+    }
+  }, []);
+
+  const handleStartSlideshow = useCallback(async (config: SlideshowConfig) => {
+    try {
+      const items = await listSlideshowAssets(config);
+      if (items.length === 0) {
+        showToast("No photos or videos match this slideshow");
+        return;
+      }
+      setSlideshowSetup(false);
+      setSlideshow({ items, config });
+    } catch (e) {
+      await message(String(e), { title: "Couldn’t start slideshow", kind: "error" });
+    }
+  }, []);
+
+  const handleAddOccasion = useCallback(async (month: number, day: number, label: string | null) => {
+    try {
+      const row = await addSpecialDate(month, day, label);
+      setOccasions((os) => [...(os ?? []), row].sort((a, b) => a.month - b.month || a.day - b.day));
+      showToast(`Added ${label ?? "occasion"}`, { kind: "success" });
+    } catch (e) {
+      await message(String(e), { title: "Couldn’t add", kind: "error" });
+    }
+  }, []);
+
+  const handleDeleteOccasion = useCallback(
+    async (id: number) => {
+      setOccasions((os) => (os ? os.filter((o) => o.id !== id) : os));
+      try {
+        await deleteSpecialDate(id);
+      } catch {
+        refreshOccasions();
+      }
+    },
+    [refreshOccasions]
+  );
+
+  const handlePlayOccasion = useCallback(
+    (o: SavedSpecialDate) =>
+      handleStartSlideshow({
+        ...DEFAULT_SLIDESHOW_CONFIG,
+        specialDates: [{ month: o.month, day: o.day, label: o.label ?? undefined }],
+      }),
+    [handleStartSlideshow]
+  );
+
+  const handleOnThisDay = useCallback(() => {
+    const now = new Date();
+    handleStartSlideshow({
+      ...DEFAULT_SLIDESHOW_CONFIG,
+      specialDates: [{ month: now.getMonth() + 1, day: now.getDate() }],
+    });
+  }, [handleStartSlideshow]);
+
+  // ---------- Duplicates & Recently Deleted ----------
+
+  const handleKeep = useCallback(
+    async (keep: Asset, discard: Asset[]) => {
+      setDups((gs) => gs?.filter((g) => !g.assets.some((a) => a.id === keep.id)) ?? gs);
+      await handleDelete(discard);
+    },
+    [handleDelete]
+  );
+
+  const handlePurge = useCallback(
+    async (ids: number[]) => {
+      if (ids.length === 0) return;
+      const ok = await confirm(
+        ids.length === 1
+          ? "This item will be moved to the macOS Trash."
+          : `These ${ids.length.toLocaleString()} items will be moved to the macOS Trash.`,
+        { title: "Delete from Trove?", kind: "warning", okLabel: "Delete", cancelLabel: "Cancel" }
+      );
+      if (!ok) return;
+      try {
+        await purgeDeleted(ids);
+        setDeletedSel(new Set());
+        showToast(ids.length === 1 ? "Moved to the Trash" : `Moved ${ids.length} items to the Trash`);
+      } catch (e) {
+        await message(String(e), { title: "Couldn’t delete", kind: "error" });
+      }
+      bump();
+    },
+    [bump]
+  );
+
+  // ---------- Folder ----------
+
   const openFolderPath = useCallback(
     async (path: string) => {
-      setSelected(null);
-      setTree(null);
-      // Opening the folder that's already indexing in the background attaches to
-      // that run instead of restarting it, so leave its progress and clock alone.
+      setViewer(null);
+      setAssets(null);
+      setSummary(null);
       const attaching = indexRootRef.current === path;
       if (!attaching) {
         setProgress(pendingIndex(path));
@@ -610,38 +818,31 @@ export default function App() {
     if (folder) openFolderPath(folder);
   }, [openFolderPath]);
 
-  // Menu ▸ Open Folder (⌘O).
   useEffect(() => {
     let un: (() => void) | undefined;
     onMenuOpenFolder(() => handlePickFolder()).then((fn) => (un = fn));
     return () => un?.();
   }, [handlePickFolder]);
 
-  // Track native fullscreen so the navbar can drop its traffic-light inset.
   useEffect(() => {
     let un: (() => void) | undefined;
     try {
       const win = getCurrentWindow();
-      const sync = () =>
-        win.isFullscreen().then(setFullscreen).catch(() => {});
+      const sync = () => win.isFullscreen().then(setFullscreen).catch(() => {});
       sync();
-      win
-        .onResized(sync)
-        .then((fn) => (un = fn))
-        .catch(() => {});
+      win.onResized(sync).then((fn) => (un = fn)).catch(() => {});
     } catch {
       /* not running inside the Tauri webview */
     }
     return () => un?.();
   }, []);
 
-  // Drag a folder (or file) onto the window to open it.
+  // Drag a folder onto the welcome screen to open it.
   useEffect(() => {
     let un: (() => void) | undefined;
     try {
       getCurrentWebview()
         .onDragDropEvent((event) => {
-          // Only active on the welcome screen; ignore once a folder is open.
           if (rootRef.current) {
             setDragging(false);
             return;
@@ -671,7 +872,6 @@ export default function App() {
     await rescan();
   }, [root, beginClock]);
 
-  /** Stop the background run, whichever folder it belongs to. */
   const handleCancelIndexing = useCallback(async () => {
     const target = indexRootRef.current;
     const name = target ? folderName(target) : null;
@@ -685,251 +885,315 @@ export default function App() {
     }
   }, [clearRun]);
 
-  // Resolve a slideshow config to its items and launch the player.
-  const handleStartSlideshow = useCallback(async (config: SlideshowConfig) => {
-    try {
-      const items = await listSlideshowAssets(config);
-      if (items.length === 0) {
-        showToast("No media matches this slideshow");
-        return;
-      }
-      setSlideshowSetup(false);
-      setSlideshow({ items, config });
-    } catch (e) {
-      await message(String(e), { title: "Couldn’t start slideshow", kind: "error" });
-    }
-  }, []);
-
-  const handleAddOccasion = useCallback(
-    async (month: number, day: number, label: string | null) => {
-      try {
-        const row = await addSpecialDate(month, day, label);
-        setOccasions((os) => [...(os ?? []), row].sort(
-          (a, b) => a.month - b.month || a.day - b.day
-        ));
-        showToast(`Added ${label ?? "occasion"}`, { kind: "success" });
-      } catch (e) {
-        await message(String(e), { title: "Couldn’t add", kind: "error" });
-      }
-    },
-    []
-  );
-
-  const handleDeleteOccasion = useCallback(async (id: number) => {
-    setOccasions((os) => (os ? os.filter((o) => o.id !== id) : os));
-    try {
-      await deleteSpecialDate(id);
-    } catch {
-      refreshOccasions();
-    }
-  }, [refreshOccasions]);
-
-  const handlePlayOccasion = useCallback(
-    (o: SavedSpecialDate) =>
-      handleStartSlideshow({
-        ...DEFAULT_SLIDESHOW_CONFIG,
-        specialDates: [
-          { month: o.month, day: o.day, label: o.label ?? undefined },
-        ],
-      }),
-    [handleStartSlideshow]
-  );
-
-  // One-tap slideshow of today's calendar day across every year.
-  const handleOnThisDay = useCallback(() => {
-    const now = new Date();
-    handleStartSlideshow({
-      ...DEFAULT_SLIDESHOW_CONFIG,
-      specialDates: [{ month: now.getMonth() + 1, day: now.getDate() }],
-    });
-  }, [handleStartSlideshow]);
-
-  // Switching lens (Date / Places / People) clears the current preview, since
-  // the selected asset may not exist in the new view.
-  const handleLens = useCallback(
-    (l: Lens) => {
-      if (l === lens) return;
-      setLens(l);
-      setSelected(null);
-    },
-    [lens]
-  );
-
-  // Return to the welcome screen (keeps the folder indexed for a quick reopen).
-  // Any run in flight deliberately survives this — it keeps going in the
-  // background and reports itself on that folder's tile in the recents list.
   const handleHome = useCallback(() => {
     setRootPath(null);
-    setSelected(null);
-    setTree(null);
-    setVisibleAssets([]);
+    setViewer(null);
+    setAssets(null);
+    setSummary(null);
     setFilter(EMPTY_FILTER);
-    setLens("date");
+    setQuery("");
+    setView({ id: "library" });
     setPeople(null);
-    setFocusPerson(null);
+    setPets(null);
     setPlaces(null);
+    setDups(null);
+    setDeleted(null);
   }, []);
 
-  // Progress belongs to whichever folder the run is for; only the folder on
-  // screen reports it in its own status bar.
+  // ⌃⌘S toggles the sidebar, as in Photos.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey && e.ctrlKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        setSidebarHidden((h) => !h);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // ---------- Derived ----------
+
   const showingRun = indexRoot !== null && indexRoot === root;
-  // A run is on the clock until the backend says it finished. This also covers
-  // the handover from indexing to photo analysis, when neither reports yet.
   const running = showingRun && runStart !== null;
-  // Rescan is only barred during the index pass; photo analysis can be
-  // superseded by one.
   const indexing = showingRun && !!progress && !progress.done;
 
-  const onResize = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = (e.currentTarget.previousElementSibling as HTMLElement)
-      .offsetWidth;
-    const move = (ev: MouseEvent) => {
-      const next = Math.min(
-        Math.max(startW + (ev.clientX - startX), 220),
-        window.innerWidth * 0.6
-      );
-      setSidebarW(next);
-    };
-    const up = () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
-      document.body.style.cursor = "";
-    };
-    document.body.style.cursor = "col-resize";
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
-  }, []);
-
-  const total = tree?.total ?? 0;
-
-  // How far along the run is, across both passes. Null means indeterminate —
-  // the walk can't know its own total until it has finished.
   const runPct = useMemo(() => {
-    if (vision) {
-      return vision.total > 0
-        ? Math.min(100, (vision.processed / vision.total) * 100)
-        : null;
-    }
-    if (progress && !progress.done && progress.total) {
-      return Math.min(100, (progress.indexed / progress.total) * 100);
-    }
+    if (vision) return vision.total > 0 ? Math.min(100, (vision.processed / vision.total) * 100) : null;
+    if (progress && !progress.done && progress.total) return Math.min(100, (progress.indexed / progress.total) * 100);
     return null;
   }, [progress, vision]);
-
   const label = useMemo(() => runLabel(progress, vision), [progress, vision]);
-
-  // What the welcome screen shows on the tile of the folder being indexed.
   const folderIndexing = useMemo(
     () => (indexRoot ? { root: indexRoot, label, pct: runPct } : null),
     [indexRoot, label, runPct]
   );
 
+  const meta = VIEW_META[view.id];
+  const title =
+    searching
+      ? "Search"
+      : view.id === "person"
+        ? view.name ?? "Unnamed Person"
+        : view.id === "pets"
+          ? view.label
+          : view.id === "place"
+            ? view.city ?? view.country
+            : meta.title;
+
+  const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? "item" : "items"}`;
+  const subtitle = (() => {
+    if (searching) return hits ? `${count(hits.length)} for “${query.trim()}”` : "Searching…";
+    if (scope && assets) {
+      if (gridSel > 1) return `${gridSel.toLocaleString()} of ${count(assets.length)} selected`;
+      return count(assets.length);
+    }
+    if (view.id === "map" && places) {
+      return `${places.total.toLocaleString()} located${places.noLocation ? ` · ${places.noLocation.toLocaleString()} without location` : ""}`;
+    }
+    if (view.id === "deleted" && deleted) {
+      return deletedSel.size ? `${deletedSel.size} of ${count(deleted.length)} selected` : count(deleted.length);
+    }
+    if (view.id === "duplicates" && dups) return `${dups.length.toLocaleString()} ${dups.length === 1 ? "group" : "groups"}`;
+    return null;
+  })();
+
+  const isGrid = searching || !!scope;
+  const showMoments = !searching && view.id === "library" && segment !== "all";
+  const filtersApply = view.id !== "occasions" && view.id !== "duplicates" && view.id !== "deleted";
+  const hasFacets = activeFacetCount(filter) > 0;
+
+  const toolbarActions = (() => {
+    if (searching) return null;
+    if (view.id === "duplicates") {
+      return (
+        <button className="tb-btn" onClick={() => setDupRun((n) => n + 1)} title="Look again" aria-label="Look for duplicates again">
+          <Icon name="refresh" size={16} />
+        </button>
+      );
+    }
+    if (view.id === "deleted" && deleted && deleted.length > 0) {
+      const ids = deletedSel.size ? [...deletedSel] : deleted.map((d) => d.id);
+      const all = deletedSel.size === 0;
+      return (
+        <>
+          <button className="btn" onClick={() => handleRecover(ids)}>
+            {all ? "Recover All" : "Recover"}
+          </button>
+          <button className="btn danger" onClick={() => handlePurge(ids)}>
+            {all ? "Delete All" : "Delete"}
+          </button>
+        </>
+      );
+    }
+    return null;
+  })();
+
+  const backFrom: (() => void) | undefined =
+    !searching && (view.id === "person" || view.id === "pets")
+      ? () => goTo({ id: "people" })
+      : !searching && view.id === "place"
+        ? () => goTo({ id: "map" })
+        : undefined;
+
+  const emptyGrid = (() => {
+    if (searching) {
+      return (
+        <div className="empty">
+          <Icon name="search" size={40} className="empty-icon" />
+          <h2>No Results</h2>
+          <p>Nothing matches “{query.trim()}”. Try a word in the file name, text in the photo, a person, or a place.</p>
+        </div>
+      );
+    }
+    if (hasFacets || filter.start || filter.end) {
+      return (
+        <div className="empty">
+          <Icon name="filter" size={40} className="empty-icon" />
+          <h2>No items match these filters</h2>
+          <button className="btn" onClick={() => setFilter(EMPTY_FILTER)}>
+            Clear Filters
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="empty">
+        <Icon name={meta.icon} size={40} className="empty-icon" />
+        <h2>{running && view.id === "library" ? "Indexing this folder…" : meta.empty}</h2>
+        <p>{meta.hint}</p>
+      </div>
+    );
+  })();
+
+  const content = (() => {
+    if (isGrid) {
+      if (!shown) {
+        return (
+          <div className="empty">
+            <span className="spinner" aria-label="Loading" />
+          </div>
+        );
+      }
+      if (shown.length === 0) return emptyGrid;
+      if (showMoments) {
+        return (
+          <Moments
+            assets={shown}
+            by={segment === "years" ? "year" : "month"}
+            scrollToYear={yearFocus}
+            onPickYear={(y) => {
+              setYearFocus(y);
+              setSegment("months");
+            }}
+            onPickMonth={(year, month) => {
+              pendingMonth.current = { year, month };
+              setYearFocus(null);
+              setSegment("all");
+            }}
+          />
+        );
+      }
+      const hitById = searching && hits ? new Map(hits.map((h) => [h.id, h])) : null;
+      return (
+        <PhotoGrid
+          ref={gridRef}
+          assets={shown}
+          tileSize={ZOOM_STEPS[zoom]}
+          sectioning={searching || view.id === "recent" ? "none" : "month"}
+          caption={
+            hitById
+              ? (a) => {
+                  const h = hitById.get(a.id);
+                  return h?.snippet ? <Snippet text={h.snippet} /> : <span className="tile-caption-name">{a.name}</span>;
+                }
+              : undefined
+          }
+          onSelectionChange={(ids) => setGridSel(ids.size)}
+          onOpen={(a, from) => openViewer(a, from)}
+          onDelete={handleDelete}
+          onToggleFavorite={handleFavorite}
+          onReveal={handleReveal}
+          onCopyPath={handleCopyPath}
+          onRename={handleRenameRequest}
+        />
+      );
+    }
+    switch (view.id) {
+      case "map":
+        return (
+          <div className="map-wrap">
+            <PlacesMap places={places} onFocusPlace={(p) => goTo({ id: "place", country: p.country, city: p.city })} />
+          </div>
+        );
+      case "people":
+        return (
+          <PeoplePets
+            people={people}
+            pets={pets}
+            onPerson={(p) => goTo({ id: "person", clusterId: p.clusterId, name: p.name })}
+            onPet={(g) => goTo({ id: "pets", key: g.key, label: g.label })}
+            onMerge={handleMergePeople}
+            onRename={handleRenamePerson}
+          />
+        );
+      case "occasions":
+        return (
+          <OccasionsView
+            occasions={occasions}
+            onAdd={handleAddOccasion}
+            onDelete={handleDeleteOccasion}
+            onPlay={handlePlayOccasion}
+          />
+        );
+      case "duplicates":
+        return <DuplicatesView groups={dups} onKeep={handleKeep} onOpen={(a, from, list) => openViewer(a, from, list)} />;
+      case "deleted":
+        return (
+          <DeletedView items={deleted} selected={deletedSel} onSelect={setDeletedSel} onRecover={handleRecover} />
+        );
+      default:
+        return null;
+    }
+  })();
+
+  const hitForViewer = searching && viewerAsset ? hits?.find((h) => h.id === viewerAsset.id) : undefined;
+
   return (
-    <div className={`app${fullscreen ? " fullscreen" : ""}`}>
-      <Navbar
-        root={root}
-        filter={filter}
-        onFilter={setFilter}
-        onPickFolder={handlePickFolder}
-        onRescan={handleRescan}
-        onHome={handleHome}
-        onSettings={() => setSettingsOpen(true)}
-        onSlideshow={() => setSlideshowSetup(true)}
-        onOnThisDay={handleOnThisDay}
-        showFilters={lens !== "occasions"}
-        canRescan={!!root && !indexing}
-      />
-
-      {root && lens !== "occasions" && (
-        <FilterChips filter={filter} onChange={setFilter} />
-      )}
-
-      <div className="body">
-        {root ? (
-          <>
-            <div className="sidebar" style={{ width: sidebarW }}>
-              <LensSwitcher lens={lens} onLens={handleLens} />
-              {lens === "date" ? (
-                <DateTree
-                  tree={tree}
-                  loading={loadingTree}
-                  filter={filter}
-                  selected={selected}
-                  onSelect={setSelected}
-                  onVisibleAssetsChange={setVisibleAssets}
-                  onRename={handleRename}
-                  onDelete={handleDelete}
-                  refreshToken={dataVersion}
-                  hiddenIds={hiddenIds}
-                />
-              ) : lens === "places" ? (
-                <PlacesTree
-                  places={places}
-                  filter={filter}
-                  selected={selected}
-                  onSelect={setSelected}
-                  onVisibleAssetsChange={setVisibleAssets}
-                  onRename={handleRename}
-                  focusPlace={focusPlace}
-                  refreshToken={dataVersion}
-                  hiddenIds={hiddenIds}
-                />
-              ) : lens === "people" ? (
-                <PeopleTree
-                  people={people}
-                  filter={filter}
-                  selected={selected}
-                  onSelect={setSelected}
-                  onVisibleAssetsChange={setVisibleAssets}
-                  onRename={handleRenamePerson}
-                  onRenameAsset={handleRename}
-                  focusPerson={focusPerson}
-                  refreshToken={dataVersion}
-                />
-              ) : (
-                <OccasionsSidebar
-                  occasions={occasions}
-                  onPlay={handlePlayOccasion}
-                  onDelete={handleDeleteOccasion}
-                />
-              )}
-            </div>
-            <div className="resizer" onMouseDown={onResize} />
-            <PreviewPane
-              asset={selected}
-              total={total}
-              position={position}
-              onNavigate={selectRelative}
-              prevAsset={neighbors.prev}
-              nextAsset={neighbors.next}
-              onRename={handleRename}
-              onDelete={handleDelete}
-              onToggleFavorite={handleToggleFavorite}
-              onClose={() => setSelected(null)}
-              emptyOverride={
-                lens === "places" ? (
-                  <PlacesMap places={places} onFocusPlace={setFocusPlace} />
-                ) : lens === "people" ? (
-                  <PeopleGrid
-                    people={people}
-                    onFocusPerson={setFocusPerson}
-                    onMerge={handleMergePeople}
-                    onRename={handleRenamePerson}
-                  />
-                ) : lens === "occasions" ? (
-                  <OccasionsView
-                    occasions={occasions}
-                    onAdd={handleAddOccasion}
-                    onDelete={handleDeleteOccasion}
-                    onPlay={handlePlayOccasion}
-                  />
-                ) : undefined
-              }
+    <div className={`app${fullscreen ? " fullscreen" : ""}${root ? " has-root" : ""}${sidebarHidden ? " sb-hidden" : ""}`}>
+      {root ? (
+        <div className="shell">
+          {!sidebarHidden && (
+            <Sidebar
+              view={view}
+              onView={goTo}
+              summary={summary}
+              root={root}
+              run={{ running, label: running ? label : null, pct: runPct, lastAnalysis }}
+              canRescan={!indexing}
+              onCancelRun={handleCancelIndexing}
+              onOnThisDay={handleOnThisDay}
+              onPickFolder={handlePickFolder}
+              onRescan={handleRescan}
+              onReveal={() => openInFinder(root).catch((e) => showToast(String(e), { kind: "error" }))}
+              onHome={handleHome}
+              onSettings={() => setSettingsOpen(true)}
             />
-          </>
-        ) : (
+          )}
+          <main className="content">
+            {viewerAsset ? (
+              <Viewer
+                key={`${viewer!.list ? "l" : "g"}`}
+                asset={viewerAsset}
+                position={{ index: viewerIndex, total: viewerList.length }}
+                prevAsset={viewerList.length > 1 ? viewerList[(viewerIndex - 1 + viewerList.length) % viewerList.length] : null}
+                nextAsset={viewerList.length > 1 ? viewerList[(viewerIndex + 1) % viewerList.length] : null}
+                from={viewer!.from}
+                startRenaming={viewer!.renaming}
+                note={hitForViewer?.snippet ? <Snippet text={hitForViewer.snippet} /> : undefined}
+                onNavigate={stepViewer}
+                onClose={closeViewer}
+                onRename={handleRename}
+                onDelete={(a) => handleDelete([a])}
+                onToggleFavorite={(a) => handleFavorite([a], !a.favorite)}
+                onReveal={handleReveal}
+                onCopyPath={handleCopyPath}
+              />
+            ) : (
+              <>
+                <Toolbar
+                  title={title}
+                  subtitle={subtitle}
+                  sidebarHidden={sidebarHidden}
+                  onToggleSidebar={() => setSidebarHidden((h) => !h)}
+                  segment={!searching && view.id === "library" ? segment : null}
+                  onSegment={(s) => {
+                    setYearFocus(null);
+                    setSegment(s);
+                  }}
+                  zoom={isGrid && !showMoments ? zoom : null}
+                  onZoom={setZoom}
+                  filter={filtersApply ? filter : null}
+                  onFilter={setFilter}
+                  onSlideshow={() => setSlideshowSetup(true)}
+                  search={query}
+                  onSearch={setQuery}
+                  actions={toolbarActions}
+                  onBack={backFrom}
+                />
+                {filtersApply && hasFacets && <FilterChips filter={filter} onChange={setFilter} />}
+                <div className="content-body">{content}</div>
+              </>
+            )}
+          </main>
+        </div>
+      ) : (
+        <div className="welcome-shell">
+          <div className="welcome-bar" data-tauri-drag-region>
+            <button className="tb-btn" onClick={() => setSettingsOpen(true)} title="Settings (⌘,)" aria-label="Settings">
+              <Icon name="gear" size={17} />
+            </button>
+          </div>
           <EmptyState
             onPickFolder={handlePickFolder}
             onOpen={openFolderPath}
@@ -937,26 +1201,13 @@ export default function App() {
             indexing={folderIndexing}
             onCancelIndexing={handleCancelIndexing}
           />
-        )}
-      </div>
-
-      {root && (
-        <StatusBar
-          root={root}
-          running={running}
-          label={running ? label : null}
-          pct={runPct}
-          total={total}
-          elapsedMs={elapsedMs}
-          lastAnalysis={lastAnalysis}
-          onCancel={handleCancelIndexing}
-        />
+        </div>
       )}
 
       {dragging && !root && (
         <div className="drop-overlay">
           <div className="drop-card">
-            <div className="drop-glyph">📥</div>
+            <Icon name="folder" size={36} />
             <div className="drop-title">Drop a folder to open it</div>
           </div>
         </div>
@@ -967,12 +1218,10 @@ export default function App() {
           onClose={() => setSettingsOpen(false)}
           root={root}
           onFolderReset={() => {
-            // The folder is re-indexing from scratch; clear derived views and
-            // show the progress bar. Index events refresh the tree as it runs.
-            setSelected(null);
+            setViewer(null);
             setPeople(null);
             setPlaces(null);
-            setDataVersion((v) => v + 1);
+            bump();
             if (root) {
               setProgress(pendingIndex(root));
               setIndexRoot(root);
@@ -980,35 +1229,20 @@ export default function App() {
             beginClock();
           }}
           onFeatureReset={(feature) => {
-            // Reflect the reset in the live views without a full re-index.
-            setDataVersion((v) => v + 1);
-            if (feature === "favorites") {
-              setSelected((cur) => (cur ? { ...cur, favorite: false } : cur));
-            } else if (feature === "faces") {
-              setPeople((ps) =>
-                ps ? ps.map((p) => ({ ...p, name: null })) : ps
-              );
-            } else if (feature === "occasions") {
-              setOccasions([]);
-            }
+            bump();
+            if (feature === "faces") setPeople((ps) => (ps ? ps.map((p) => ({ ...p, name: null })) : ps));
+            else if (feature === "occasions") setOccasions([]);
           }}
           onAppReset={handleHome}
         />
       )}
 
       {slideshowSetup && (
-        <SlideshowSetup
-          onClose={() => setSlideshowSetup(false)}
-          onStart={handleStartSlideshow}
-        />
+        <SlideshowSetup onClose={() => setSlideshowSetup(false)} onStart={handleStartSlideshow} />
       )}
 
       {slideshow && (
-        <SlideshowPlayer
-          items={slideshow.items}
-          config={slideshow.config}
-          onClose={() => setSlideshow(null)}
-        />
+        <SlideshowPlayer items={slideshow.items} config={slideshow.config} onClose={() => setSlideshow(null)} />
       )}
 
       <Toaster />

@@ -39,7 +39,7 @@ Always run `cargo test` and `npx tsc --noEmit` before opening a PR.
 src/                      React + TypeScript UI
   api.ts                  typed invoke() wrappers — the only IPC surface
   types.ts                shared TS types
-  components/             tree, preview, lenses, filters, settings, …
+  components/             sidebar, grid, viewer, filters, settings, …
   worldLand.ts            generated offline world-map path (see scripts/gen-world.mjs)
 src-tauri/src/            Rust core
   main.rs                 AppState, native menu, all #[tauri::command] handlers

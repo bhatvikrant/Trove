@@ -13,6 +13,7 @@ import type { ResettableFeature } from "../api";
 import type { DataLocation, DataLocations, VisionQuality } from "../types";
 import { folderName } from "../paths";
 import { showToast } from "../toast";
+import { Icon } from "./Icons";
 
 type SectionId = "analysis" | "storage" | "danger";
 
@@ -174,7 +175,7 @@ export function SettingsModal({
         <div className="modal-head">
           <h2 id="settings-title">Settings</h2>
           <button className="btn icon" onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={14} />
           </button>
         </div>
 

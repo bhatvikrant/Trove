@@ -6,7 +6,7 @@
 
 **A fast, native macOS app for browsing your local photos, videos, audio & PDFs — organized by the date they were captured.**
 
-Point it at any folder or SSD. It indexes everything recursively into a date tree, understands your photos with on-device AI, and does it all **100% offline**.
+Point it at any folder or SSD. It indexes everything recursively into a Photos-style library, understands your photos with on-device AI, and does it all **100% offline**.
 
 <p>
   <img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-000000?logo=apple&logoColor=white" />
@@ -38,7 +38,7 @@ originals are never copied or modified; Trove only reads them and stores small d
 > **Why it's different**
 > - 🔒 **Private by design** — every feature, including scene/text/face analysis, runs on
 >   your Mac. Nothing is uploaded, ever.
-> - ⚡ **Built for scale** — a virtualized tree and a SQLite index handle tens of thousands
+> - ⚡ **Built for scale** — a virtualized photo grid and a SQLite index handle tens of thousands
 >   of files smoothly.
 > - 🧳 **Portable libraries** — a folder can carry its own favorites, people names, and
 >   analysis cache, so it opens instantly on another Mac with no re-analysis.
@@ -62,48 +62,56 @@ originals are never copied or modified; Trove only reads them and stores small d
 ## ✨ Features
 
 **Browse**
-- 📅 **Date tree** — year → month → day → kind (Photos / Videos / Audio / PDFs), newest
-  first, fully virtualized.
+- 🖼️ **A Photos-style library** — a sidebar of collections and a grid of square thumbnails
+  grouped by month, with **Years / Months / All Photos** and a zoom slider (`⌘−` / `⌘+`).
+- 📌 **Smart collections** — Favourites, Recently Saved (the last 30 days), Map, Videos,
+  **Screenshots** (found by file name, iPhone-style PNGs with no camera, and Vision's own "screenshot" label), People &
+  Pets, Photos, Audio, PDFs, Occasions and On This Day.
 - 🎯 **Capture-accurate dates** — EXIF `DateTimeOriginal` for photos, `moov/mvhd` time for
   `.mp4`/`.mov`, with a modified-time fallback.
-- 🗓️ **Calendar range picker** with smart presets (Today, Last 7/30 days, This/Last month
+- 🗓️ **Date range picker** with smart presets (Today, Last 7/30 days, This/Last month
   or year, All time) plus a two-month range calendar.
-- 🖼️ **Native preview pane** for images, video (with controls), audio, and PDFs, with
-  `←`/`→` to cycle through assets.
+- 🔍 **Full-window viewer** that zooms out of the photo you clicked, with `←`/`→` to step,
+  pinch/scroll zoom, video and audio playback, PDFs, and an info panel (`⌘I`).
 
 **Understand** *(on-device, offline)*
 - 🏷️ **Scenes & text (OCR)** — Apple Vision tags each photo (beach, food, document, …) for
   a Scene filter and recognizes text, so **search finds words inside screenshots and
   photos**.
-- 🧑‍🤝‍🧑 **People** — faces are detected, quality-filtered, and clustered into people you can
-  **name** and **merge** (drag one face onto another).
+- 🧑‍🤝‍🧑 **People & Pets** — faces are detected, quality-filtered, and clustered into people
+  you can **name** and **merge** (drag one face onto another). Pets are grouped by kind
+  (cats, dogs, other animals) from Vision's labels.
 - 🌍 **Places** — photos are geolocated from EXIF GPS and reverse-geocoded **offline** into
   Country → City, shown on an offline world map with clustered pins.
 
 **Filter & find**
 - 🔎 **Combinable filters** — media type, favorites, camera, format, orientation, and scene
-  labels all combine with the date range across the tree, lists, and search.
-- ⭐ **Favorites** — star assets and filter to just those.
-- 🔀 **Lens switcher** — browse the same filtered set by **Date**, **Places**, or **People**.
+  labels all combine with the date range across every collection and search.
+- ❤️ **Favourites** — heart assets (`.`) and find them in their own collection.
 
 **Manage**
-- ✏️ **Rename** inline (double-click a name), 🗑️ **delete** to Trash (reversible, with
-  confirmation), and **Reveal in Finder**.
+- ✏️ **Rename** from the viewer's info panel or the right-click menu, and **Show in Finder**.
+- 🗑️ **Recently Deleted** — deleting moves files into a hidden `.trove-deleted/` folder
+  inside your library for 30 days (with Undo), where you can recover them. After that, or
+  when you delete them from there, they go to the macOS Trash.
+- 👯 **Duplicates** — exact copies (same bytes) and near-identical shots taken the same day.
+  Pick the one to keep; the rest go to Recently Deleted.
 - 🧳 **Portable folder data** — favorites, names, and analysis live in a hidden `.trove/`
   folder inside your media folder (toggleable), so the library travels with the folder.
-- ⌨️ **Full keyboard navigation** of the tree, search, and preview.
+- ⌨️ **Full keyboard navigation** of the sidebar, grid, search, and viewer.
 
 <details>
 <summary><strong>⌨️ Keyboard shortcuts</strong></summary>
 
 | Context | Keys |
 | --- | --- |
-| Tree | `↑`/`↓` move · `→`/`←` expand/collapse (or step in/out) · `Enter`/`Space` open · `Home`/`End` first/last |
+| Sidebar | `↑`/`↓` move between collections · `⌃⌘S` show/hide the sidebar |
+| Grid | arrows move · `⇧`-click / `⌘`-click extend the selection · `⌘A` select all · `Enter`/`Space` open · `.` favourite · `Delete` move to Recently Deleted · `⌘−`/`⌘+` zoom |
 | Search | `/` or `⌘F` focus · `↓`/`Enter` dive into results · `Esc` clear |
-| Preview | `←`/`→` (or `↑`/`↓`) cycle prev/next asset (wraps) |
+| Viewer | `←`/`→` previous/next · `⌘I` info · `.` favourite · `Delete` delete · `Esc` back to the grid |
 | App | `⌘O` open folder · `⌘,` settings |
 
-Everything in the sidebar is reachable by `Tab` with visible focus rings.
+Everything is reachable by `Tab` with visible focus rings.
 </details>
 
 ## 📦 Install
@@ -171,7 +179,7 @@ Deep dives on each subsystem live in [`docs/`](docs/):
 | [The index database](docs/database.md) | SQLite schema reference, storage locations, migrations |
 | [Photo analysis](docs/analysis.md) | The Swift Vision helper — scenes, OCR, faces & people clustering |
 | [Portable `.trove` sidecar](docs/portable-data.md) | How favorites, names & analysis travel with a folder |
-| [Lenses, filters & places](docs/filters-and-lenses.md) | The lens switcher, filter framework, and offline geocoding/map |
+| [Collections, filters & places](docs/filters-and-lenses.md) | The sidebar collections, filter framework, Duplicates, Recently Deleted, and offline geocoding/map |
 | [Thumbnails & previews](docs/thumbnails.md) | Thumbnail/preview/face-crop generation and caching |
 | [Contributing](docs/contributing.md) | Setup, tests, project layout, and extension points |
 

@@ -4,6 +4,7 @@
 mod db;
 mod fts;
 mod indexer;
+mod library;
 mod metadata;
 mod places;
 mod embed;
@@ -102,6 +103,8 @@ struct Filter {
     formats: Option<Vec<String>>, // lowercase extensions
     orientation: Option<String>,  // portrait | landscape | square
     scenes: Option<Vec<String>>,  // Vision scene/content labels
+    /// A smart collection: screenshots | recent | pets | pets:cats | …
+    collection: Option<String>,
 }
 
 fn day_start_unix(s: &str) -> Option<i64> {
@@ -174,6 +177,9 @@ fn filter_conditions(f: &Option<Filter>) -> (Vec<String>, Vec<Bind>) {
                 binds.push(Box::new(s.clone()));
             }
         }
+    }
+    if let Some(c) = f.collection.as_deref() {
+        library::collection_condition(c, &mut conds, &mut binds);
     }
     (conds, binds)
 }
@@ -2046,27 +2052,6 @@ fn rename_asset(path: String, name: String, state: State<AppState>) -> Result<As
 
 /// Move an asset to the system Trash (reversible) and drop it from the index.
 #[tauri::command]
-fn delete_asset(path: String, state: State<AppState>) -> Result<(), String> {
-    trash::delete(&path).map_err(|e| e.to_string())?;
-    let conn = state.db.lock().unwrap();
-    let doomed: Option<i64> = conn
-        .query_row("SELECT id FROM assets WHERE path=?1", [&path], |r| r.get(0))
-        .ok();
-    conn.execute("DELETE FROM assets WHERE path=?1", [&path])
-        .map_err(db_err)?;
-    if let Some(id) = doomed {
-        let _ = fts::remove_asset(&conn, id);
-    }
-    // Drop the file's durable state so it can't be re-imported later.
-    let _ = conn.execute("DELETE FROM favorites WHERE path=?1", [&path]);
-    let _ = conn.execute("DELETE FROM named_faces WHERE path=?1", [&path]);
-    drop(conn);
-    // Prune the deleted asset from the portable cache too.
-    sync_sidecar(state.inner(), true);
-    Ok(())
-}
-
-#[tauri::command]
 fn reveal_in_finder(path: String) -> Result<(), String> {
     Command::new("open")
         .args(["-R", &path])
@@ -2239,7 +2224,14 @@ fn main() {
             get_thumb,
             get_preview,
             rename_asset,
-            delete_asset,
+            library::delete_asset,
+            library::list_library,
+            library::get_library_summary,
+            library::get_pets,
+            library::find_duplicates,
+            library::list_deleted,
+            library::recover_deleted,
+            library::purge_deleted,
             reveal_in_finder,
             get_recent_folders,
             remove_recent,

@@ -1,23 +1,46 @@
-# Lenses, filters & places
+# Collections, filters & places
 
-Trove browses the same filtered set of assets through three **lenses**, and narrows that set
-with a combinable **filter**. The lens is *how* you browse; the filter is *what's in scope*.
+Trove shows the library through a Photos-style sidebar of **collections**, and narrows any of
+them with a combinable **filter**. The collection is *which slice* you're looking at; the filter
+is *what else is in scope*.
 
-## Lenses
+## Collections
 
-A sidebar lens switcher (`LensSwitcher.tsx`) frames the browse dimension. All three respect
-the active filter.
+`Sidebar.tsx` lists them; `gridScope()` in `App.tsx` turns each one into a `Filter`, so every
+collection is the same grid query with one more condition.
 
-| Lens | Left pane | Right pane | Backed by |
-| --- | --- | --- | --- |
-| **Date** | virtualized year→month→day→kind tree | preview | `get_date_tree`, `list_assets` |
-| **Places** | country → city tree | offline world map with clustered pins | `get_places`, `list_place_assets` |
-| **People** | people list | face grid | `get_people`, `list_person_assets` |
+| Collection | What's in it | Backed by |
+| --- | --- | --- |
+| **Library** | everything, as Years / Months / All Photos | `list_library` |
+| **Favourites** | hearted assets | `favorite = 1` |
+| **Recently Saved** | files added or changed in the last 30 days | `collection: "recent"` → `COALESCE(saved_ts, mtime)` |
+| **Map** | geotagged photos on an offline world map | `get_places`, `list_place_assets` |
+| **Videos** / **Photos** / **Audio** / **PDFs** | one media type | `kinds` |
+| **Screenshots** | `Screenshot…`/`Screen Shot…`/`CleanShot…` names, iPhone screenshots (`IMG_…` PNGs with no camera), or Vision's `screenshot` label | `collection: "screenshots"` |
+| **People & Pets** | named/merged face clusters, then pets by kind | `get_people`, `get_pets` |
+| **Occasions** / **On This Day** | saved dates and today's date across years | `list_special_dates`, slideshow queries |
+| **Duplicates** | exact copies and same-day near-identical photos | `find_duplicates` |
+| **Recently Deleted** | what Trove deleted in the last 30 days | `list_deleted`, `recover_deleted`, `purge_deleted` |
+
+The smart collections live in `src-tauri/src/library.rs` (`collection_condition`).
+
+### Duplicates
+
+Exact copies are found by size first, then a sampled fingerprint (cached in `content_hash`),
+then a byte-for-byte check. Similar photos are same-day images whose SigLIP embeddings have a
+cosine of 0.95 or more. Each group lists its best copy first (a favourite, else the largest).
+
+### Recently Deleted
+
+macOS won't let an app read `~/.Trash`, so Trove keeps its own bin: a deleted file moves to
+`<folder>/.trove-deleted/` (hidden, and skipped by the indexer) and is listed for 30 days. Recover
+moves it back; after 30 days, or when you delete it from Recently Deleted, it goes to the macOS
+Trash. If the move fails (for example across volumes) the file goes straight to the Trash.
 
 ## The filter
 
 One `Filter` struct (`main.rs`) drives every query. `filter_conditions()` compiles it into
-SQL `AND` conditions + bound params, so a single code path scopes the tree, lists, search,
+SQL `AND` conditions + bound params, so a single code path scopes the grid, collections, search,
 places, and people identically.
 
 | Facet | Field | How it's matched |
@@ -25,6 +48,7 @@ places, and people identically.
 | Date range | `start` / `end` | `capture_ts` between local day bounds |
 | Media type | `kinds` | `kind IN (…)` |
 | Favorites | `favorite` | `favorite = 1` |
+| Collection | `collection` | see [Collections](#collections) |
 | Camera | `cameras` | `camera IN (…)` (EXIF make+model) |
 | Format | `formats` | `ext IN (…)` |
 | Orientation | `orientation` | portrait/landscape/square from `width`/`height` |

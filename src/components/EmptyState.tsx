@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getQuickLocations, getRecentFolders, removeRecent } from "../api";
 import type { QuickLocations, RecentFolder } from "../types";
+import { Icon, type IconName } from "./Icons";
 
 function timeAgo(unix: number): string {
   const s = Date.now() / 1000 - unix;
@@ -16,12 +17,12 @@ function timeAgo(unix: number): string {
   return `${Math.floor(mo / 12)}y ago`;
 }
 
-const KIND_ICON: Record<string, string> = {
-  pictures: "🖼️",
-  desktop: "🖥️",
-  downloads: "⬇️",
-  movies: "🎬",
-  drive: "💾",
+const KIND_ICON: Record<string, IconName> = {
+  pictures: "photo",
+  desktop: "desktop",
+  downloads: "download",
+  movies: "video",
+  drive: "drive",
 };
 
 function Logo() {
@@ -105,8 +106,8 @@ export function EmptyState({
           <div>
             <h1>Trove</h1>
             <p className="welcome-tagline">
-              Browse your photos, videos, audio &amp; PDFs by the date they were
-              captured.
+              Your photos, videos, audio and PDFs, organised by when they were
+              taken. Nothing leaves your Mac.
             </p>
           </div>
         </header>
@@ -133,10 +134,20 @@ export function EmptyState({
                       busy ? " indexing" : ""
                     }`}
                     onClick={() => r.exists && onOpen(r.path)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if ((e.key === "Enter" || e.key === " ") && r.exists) {
+                        e.preventDefault();
+                        onOpen(r.path);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={r.exists ? 0 : -1}
+                    aria-disabled={!r.exists || undefined}
                     title={r.path}
                   >
                     <span className="open-card-ico">
-                      {busy ? <span className="spinner" /> : "📁"}
+                      {busy ? <span className="spinner" /> : <Icon name="folder" size={20} />}
                     </span>
                     <span className="open-card-body">
                       <span className="open-card-name">{r.name}</span>
@@ -156,7 +167,7 @@ export function EmptyState({
                           <span
                             className="bar"
                             style={
-                              busy.pct === null ? undefined : { width: `${busy.pct}%` }
+                              busy.pct === null ? undefined : { transform: `scaleX(${busy.pct / 100})` }
                             }
                           />
                         </span>
@@ -183,7 +194,7 @@ export function EmptyState({
                           handleRemove(r.path);
                         }}
                       >
-                        ✕
+                        <Icon name="close" size={12} />
                       </button>
                     )}
                   </div>
@@ -195,7 +206,7 @@ export function EmptyState({
 
         {hasQuick && (
           <section className="welcome-section">
-            <h2>Quick access</h2>
+            <h2>Locations</h2>
             <div className="chip-row">
               {quick.standard.map((q) => (
                 <button
@@ -204,7 +215,7 @@ export function EmptyState({
                   onClick={() => onOpen(q.path)}
                   title={q.path}
                 >
-                  <span>{KIND_ICON[q.kind] ?? "📁"}</span>
+                  <Icon name={KIND_ICON[q.kind] ?? "folder"} size={15} />
                   {q.label}
                 </button>
               ))}
@@ -218,7 +229,7 @@ export function EmptyState({
                     onClick={() => onOpen(q.path)}
                     title={q.path}
                   >
-                    <span>💾</span>
+                    <Icon name="drive" size={15} />
                     {q.label}
                   </button>
                 ))}
@@ -227,20 +238,6 @@ export function EmptyState({
           </section>
         )}
 
-        <section className="welcome-features">
-          <div className="feature">
-            <span>🗂️</span> Date tree — year → month → day
-          </div>
-          <div className="feature">
-            <span>🗓️</span> Filter by date range with smart presets
-          </div>
-          <div className="feature">
-            <span>⌨️</span> Arrow-key navigation &amp; live preview
-          </div>
-          <div className="feature">
-            <span>⚡</span> Handles tens of thousands of files
-          </div>
-        </section>
       </div>
     </div>
   );

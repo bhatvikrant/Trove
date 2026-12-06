@@ -110,6 +110,9 @@ struct Found {
     kind: &'static str,
     size: i64,
     mtime: i64,
+    /// When the file landed in this folder: the later of its creation and
+    /// modification times. Backs "Recently Saved".
+    saved: i64,
 }
 
 /// Metadata read off disk for one file, ready to be written. `idx` points back
@@ -133,7 +136,7 @@ struct Extracted {
 /// One prepared write for the batch's transaction — no file I/O left to do.
 enum Pending {
     /// Unchanged file: just mark it seen for this generation.
-    Touch(String),
+    Touch(String, i64),
     Upsert(Extracted),
 }
 
@@ -281,6 +284,19 @@ impl Reporter {
     }
 }
 
+/// The later of a file's creation (birth) and modification times. A copy into
+/// the folder keeps the original's mtime but gets a fresh birth time, so this is
+/// the closest cheap stand-in for Finder's "Date Added".
+fn file_saved(md: &std::fs::Metadata) -> i64 {
+    let born = md
+        .created()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    born.max(file_mtime(md))
+}
+
 fn file_mtime(md: &std::fs::Metadata) -> i64 {
     md.modified()
         .ok()
@@ -391,6 +407,7 @@ fn run(
             kind,
             size: md.len() as i64,
             mtime: file_mtime(&md),
+            saved: file_saved(&md),
         });
         scanned += 1;
         if scanned % 500 == 0 {
@@ -448,7 +465,7 @@ fn run(
             let path_str = f.path.to_string_lossy().to_string();
             // Fast path: unchanged file — just mark it seen this generation.
             if !full_reextract && known.get(&path_str) == Some(&f.mtime) {
-                pending.push(Pending::Touch(path_str));
+                pending.push(Pending::Touch(path_str, f.saved));
                 continue;
             }
             let mut camera = None;
@@ -503,8 +520,8 @@ fn run(
                 let mut ins = tx.prepare(
                     r#"INSERT INTO assets
                         (path, name, ext, kind, size, mtime, capture_ts, year, month, day,
-                         camera, width, height, lat, lon, place_city, place_country, seen)
-                       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+                         camera, width, height, lat, lon, place_city, place_country, seen, saved_ts)
+                       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
                        ON CONFLICT(path) DO UPDATE SET
                         name=excluded.name, ext=excluded.ext, kind=excluded.kind,
                         size=excluded.size, mtime=excluded.mtime, capture_ts=excluded.capture_ts,
@@ -512,15 +529,16 @@ fn run(
                         camera=excluded.camera, width=excluded.width, height=excluded.height,
                         lat=excluded.lat, lon=excluded.lon,
                         place_city=excluded.place_city, place_country=excluded.place_country,
-                        vision_done=0,
-                        seen=excluded.seen"#,
+                        vision_done=0, content_hash=NULL,
+                        seen=excluded.seen, saved_ts=excluded.saved_ts"#,
                 )?;
-                let mut touch = tx.prepare("UPDATE assets SET seen = ?2 WHERE path = ?1")?;
+                let mut touch =
+                    tx.prepare("UPDATE assets SET seen = ?2, saved_ts = ?3 WHERE path = ?1")?;
 
                 for p in &pending {
                     match p {
-                        Pending::Touch(path_str) => {
-                            touch.execute(rusqlite::params![path_str, my_gen as i64])?;
+                        Pending::Touch(path_str, saved) => {
+                            touch.execute(rusqlite::params![path_str, my_gen as i64, saved])?;
                         }
                         Pending::Upsert(e) => {
                             let f = &found[e.idx];
@@ -543,6 +561,7 @@ fn run(
                                 e.city,
                                 e.country,
                                 my_gen as i64,
+                                f.saved,
                             ])?;
                         }
                     }

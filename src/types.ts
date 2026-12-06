@@ -36,6 +36,8 @@ export interface AssetFilter {
   formats: string[]; // lowercase extensions
   orientation: Orientation | null;
   scenes: string[]; // Vision scene/content labels
+  /** A smart collection the backend knows: screenshots | recent | pets | pets:cats … */
+  collection?: string | null;
 }
 
 export const EMPTY_FILTER: AssetFilter = {
@@ -82,7 +84,66 @@ export interface DataLocations {
   app: DataLocation;
 }
 
-export type Lens = "date" | "places" | "people" | "occasions";
+/** What the sidebar has selected — the thing the content area shows. */
+export type View =
+  | { id: "library" }
+  | { id: "favorites" }
+  | { id: "recent" }
+  | { id: "map" }
+  | { id: "videos" }
+  | { id: "screenshots" }
+  | { id: "people" }
+  | { id: "photos" }
+  | { id: "audio" }
+  | { id: "pdfs" }
+  | { id: "occasions" }
+  | { id: "duplicates" }
+  | { id: "deleted" }
+  /** Drill-ins: one person, one pet kind, one place. */
+  | { id: "person"; clusterId: number; name: string | null }
+  | { id: "pets"; key: string; label: string }
+  | { id: "place"; country: string; city?: string };
+
+/** Counts behind the sidebar. */
+export interface LibrarySummary {
+  total: number;
+  photos: number;
+  videos: number;
+  audio: number;
+  pdfs: number;
+  favorites: number;
+  recent: number;
+  screenshots: number;
+  pets: number;
+  located: number;
+  deleted: number;
+}
+
+/** Pets of one kind — Vision groups by species, not by individual. */
+export interface PetGroup {
+  key: string; // pets:cats | pets:dogs | pets:other
+  label: string;
+  count: number;
+  path: string; // representative photo
+}
+
+export interface DuplicateGroup {
+  kind: "exact" | "similar";
+  /** Best first — the one "Keep Best" keeps. */
+  assets: Asset[];
+}
+
+export interface DeletedItem {
+  id: number;
+  origPath: string;
+  binPath: string;
+  name: string;
+  kind: Kind;
+  size: number;
+  captureTs: number;
+  deletedAt: number;
+  daysLeft: number;
+}
 
 export interface PlaceCity {
   city: string;
