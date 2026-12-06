@@ -35,7 +35,7 @@ elsewhere (inside the media folder); see [portable-data.md](portable-data.md).
 | `place_city`, `place_country` | TEXT | reverse-geocoded offline |
 | `ocr` | TEXT | recognized text (feeds search) |
 | `vision_done` | INTEGER | analysis gate; 0 = needs the Vision pass |
-| `seen` | INTEGER | generation marker for the delete-unseen sweep |
+| `seen` | INTEGER | generation marker for the delete-unseen sweep (generations start above the stored maximum, so kept rows never match a new run by accident) |
 
 Indexes on `capture_ts`, `(year,month,day)`, `name`, `favorite`, `camera`,
 `(place_country, place_city)`.
@@ -67,8 +67,10 @@ and are the in-DB mirror of the portable sidecar:
 
 ## One folder at a time
 
-The `assets`/`faces`/`asset_labels`/`people` tables hold the **currently open** folder.
-Opening a different folder clears them and re-indexes. What makes favorites, names, and
+The `assets`/`faces`/`asset_labels`/`people` tables hold the **currently open** folder
+(`meta.root` names it). Reopening that same folder keeps its rows, so the grid shows them at
+once while an incremental run catches up, the same pass as Rescan. Opening a different folder
+clears them and re-indexes. What makes favorites, names, and
 analysis *survive* that (and travel to other machines) is the durable tables above plus the
 [portable sidecar](portable-data.md) — the indexer re-seeds them by path on every open.
 

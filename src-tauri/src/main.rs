@@ -327,16 +327,27 @@ fn set_root(
         // One transaction, so a contended write can't leave the index half
         // cleared (each statement of a batch commits on its own).
         let tx = db::write_tx(&mut conn).map_err(db_err)?;
-        // The per-folder index is rebuilt from scratch. Favorites and face
-        // names live in the durable `favorites` / `named_faces` tables (keyed
-        // by path), so they survive this and get reattached on re-index.
-        tx.execute_batch(
-            "DELETE FROM assets;
-             DELETE FROM faces;
-             DELETE FROM asset_labels;
-             DELETE FROM people;",
-        )
-        .map_err(db_err)?;
+        // The index holds one folder at a time; `meta.root` names it. Reopening
+        // that same folder keeps its rows, so the grid shows them at once and
+        // the run below only catches up on what changed (the same incremental
+        // pass as Rescan: unchanged files are just marked seen, vanished ones
+        // swept, analysed ones skipped by the Vision pass).
+        let cached: Option<String> = tx
+            .query_row("SELECT v FROM meta WHERE k='root'", [], |r| r.get(0))
+            .ok();
+        if cached.as_deref() != Some(root_str.as_str()) {
+            // A different folder is rebuilt from scratch. Favorites and face
+            // names live in the durable `favorites` / `named_faces` tables
+            // (keyed by path), so they survive this and get reattached on
+            // re-index.
+            tx.execute_batch(
+                "DELETE FROM assets;
+                 DELETE FROM faces;
+                 DELETE FROM asset_labels;
+                 DELETE FROM people;",
+            )
+            .map_err(db_err)?;
+        }
         tx.execute(
             "INSERT INTO meta(k,v) VALUES('root',?1)
              ON CONFLICT(k) DO UPDATE SET v=excluded.v",
@@ -2184,12 +2195,21 @@ fn main() {
                     dev.exists().then_some(dev)
                 });
 
+            // Index runs mark the rows they see with their generation, then sweep
+            // every row with a different mark. Kept rows still carry the mark of
+            // a run from an earlier launch, so start above it: otherwise the
+            // first run after a restart reuses that number and never sweeps the
+            // files deleted since.
+            let last_gen: i64 = conn
+                .query_row("SELECT COALESCE(MAX(seen), 0) FROM assets", [], |r| r.get(0))
+                .unwrap_or(0);
+
             app.manage(AppState {
                 db: Mutex::new(conn),
                 db_path,
                 cache_dir,
                 root: Mutex::new(saved_root.clone()),
-                generation: Arc::new(AtomicU64::new(0)),
+                generation: Arc::new(AtomicU64::new(last_gen.max(0) as u64)),
                 vision_helper,
                 clip: Mutex::new(None),
                 active: Arc::new(Mutex::new(None)),
