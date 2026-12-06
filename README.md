@@ -132,6 +132,9 @@ Everything is reachable by `Tab` with visible focus rings.
 4. **Optional:** `brew install ffmpeg` for video thumbnails and face crops. Everything else
    (photos, PDFs, audio, scene/text/face analysis) works without it.
 
+After that, Trove offers each new version when it opens and installs it with one click,
+so you only go through the steps above once.
+
 **Requirements:** a Mac with Apple Silicon (M1 or later) running macOS 11 Big Sur or newer.
 Intel Macs can [build from source](#-build-from-source).
 
@@ -196,7 +199,9 @@ Deep dives on each subsystem live in [`docs/`](docs/):
   (favorites, people names, analysis cache). Toggle it in Settings. See
   [docs/portable-data.md](docs/portable-data.md).
 
-No account, no network, no telemetry.
+No account, no telemetry. The one network request Trove makes is the update check when
+it opens: it downloads `latest.json` from this repo's releases and sends nothing about your
+library. Turn it off in **Settings → Updates**.
 
 ## 🤝 Contributing
 

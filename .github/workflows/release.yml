@@ -4,8 +4,12 @@
 # src-tauri/Cargo.toml, add notes at docs/releases/vX.Y.Z.md, commit, then
 #   git tag vX.Y.Z && git push origin vX.Y.Z
 #
-# Dry run: start it by hand from the Actions tab. It builds the DMG and keeps it
-# as a workflow artifact, without tagging or releasing anything.
+# Each release also carries latest.json and a signed Trove_aarch64.app.tar.gz,
+# which is how installed copies find and install the new version. Signing needs
+# the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets.
+#
+# Dry run: start it by hand from the Actions tab. It builds everything and
+# keeps it as a workflow artifact, without tagging or releasing anything.
 name: Release
 
 on:
@@ -41,6 +45,10 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match version $app."
             exit 1
           fi
+          if jq -e '.plugins.updater.pubkey | startswith("PASTE_")' src-tauri/tauri.conf.json >/dev/null; then
+            echo "::error::Put the updater public key in tauri.conf.json first."
+            exit 1
+          fi
           echo "VERSION=$app" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
@@ -56,19 +64,50 @@ jobs:
 
       - run: npm ci
 
+      # The updater only installs downloads signed with this key; its public
+      # half is plugins.updater.pubkey in tauri.conf.json.
       - name: Build
-        run: npm run app:build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing."
+            exit 1
+          fi
+          npm run app:build -- --config '{"bundle":{"createUpdaterArtifacts":true}}'
 
-      # build.rs only warns when swiftc fails, which would ship an app with
-      # scenes, text and faces silently switched off.
-      - name: Check the Vision helper is bundled
-        run: test -x src-tauri/target/release/bundle/macos/Trove.app/Contents/Resources/bin/vision-helper
-
-      - name: Name the DMG
+      - name: Collect the DMG and the update
         run: |
           mkdir -p out
           cp src-tauri/target/release/bundle/dmg/*.dmg out/Trove_aarch64.dmg
+          cp src-tauri/target/release/bundle/macos/Trove.app.tar.gz out/Trove_aarch64.app.tar.gz
+          cp src-tauri/target/release/bundle/macos/Trove.app.tar.gz.sig out/Trove_aarch64.app.tar.gz.sig
           shasum -a 256 out/Trove_aarch64.dmg | tee out/sha256.txt
+
+      # build.rs only warns when swiftc fails, which would ship an app with
+      # scenes, text and faces silently switched off. Tauri deletes the .app
+      # once the DMG is made, so look inside the DMG.
+      - name: Check the Vision helper is bundled
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/trove-dmg out/Trove_aarch64.dmg
+          test -x /tmp/trove-dmg/Trove.app/Contents/Resources/bin/vision-helper
+          hdiutil detach /tmp/trove-dmg
+
+      # What the app fetches from releases/latest/download/latest.json to learn
+      # there's a new version.
+      - name: Write latest.json
+        run: |
+          jq -n \
+            --arg version "$VERSION" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg notes "See https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" \
+            --arg sig "$(cat out/Trove_aarch64.app.tar.gz.sig)" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Trove_aarch64.app.tar.gz" \
+            '{version: $version, notes: $notes, pub_date: $date,
+              platforms: {"darwin-aarch64": {signature: $sig, url: $url}}}' \
+            > out/latest.json
+          cat out/latest.json
 
       - name: Keep the DMG (dry run)
         if: github.ref_type != 'tag'
@@ -90,7 +129,10 @@ jobs:
           fi
           sum=$(cut -d' ' -f1 out/sha256.txt)
           { cat "$notes"; printf '\nSHA-256 `%s`\n' "$sum"; } > out/notes.md
-          gh release create "$GITHUB_REF_NAME" out/Trove_aarch64.dmg \
+          gh release create "$GITHUB_REF_NAME" \
+            out/Trove_aarch64.dmg \
+            out/Trove_aarch64.app.tar.gz \
+            out/latest.json \
             --title "Trove $VERSION" \
             --notes-file out/notes.md \
             --latest

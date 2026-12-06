@@ -49,6 +49,14 @@
     },
     "macOSPrivateApi": true
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "PASTE_THE_UPDATER_PUBLIC_KEY_HERE",
+      "endpoints": [
+        "https://github.com/bhatvikrant/Trove/releases/latest/download/latest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "dmg",

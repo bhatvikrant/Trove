@@ -30,6 +30,11 @@ half = "2"
 # model. fancy-regex rather than the default onig: the crate requires one of
 # the two, and fancy-regex is pure Rust so there is no C library to build.
 tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+# In-app updates. Pinned to the releases that still build against tauri 2.11:
+# the latest of each pulls in tauri 2.13 and moves 137 other crates with it.
+tauri-plugin-updater = "~2.10"
+# Relaunch after an update is installed.
+tauri-plugin-process = "~2.3"
 
 [profile.release]
 codegen-units = 1

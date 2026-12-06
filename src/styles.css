@@ -1716,6 +1716,20 @@ body.dragging-face * {
   color: var(--text-faint);
 }
 
+/* Settings → Updates: the installed version beside the Check now button. */
+.set-update-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+.set-update-version {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Reuses the option-row look for a single on/off setting. */
 .set-toggle {
   display: flex;

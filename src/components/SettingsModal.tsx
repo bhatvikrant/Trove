@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import {
   getDataLocations,
   getSettings,
@@ -13,9 +14,10 @@ import type { ResettableFeature } from "../api";
 import type { DataLocation, DataLocations, VisionQuality } from "../types";
 import { folderName } from "../paths";
 import { showToast } from "../toast";
+import { autoCheckEnabled, checkForUpdates, setAutoCheck } from "../updater";
 import { Icon } from "./Icons";
 
-type SectionId = "analysis" | "storage" | "danger";
+type SectionId = "analysis" | "storage" | "updates" | "danger";
 
 const SECTIONS: { id: SectionId; label: string; icon: JSX.Element }[] = [
   {
@@ -34,6 +36,16 @@ const SECTIONS: { id: SectionId; label: string; icon: JSX.Element }[] = [
     icon: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 7a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.4.6L11.4 7H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      </svg>
+    ),
+  },
+  {
+    id: "updates",
+    label: "Updates",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+        <path d="M20 4v4h-4" />
       </svg>
     ),
   },
@@ -72,6 +84,9 @@ export function SettingsModal({
   const [quality, setQuality] = useState<VisionQuality | null>(null);
   const [storeInFolder, setStoreInFolderState] = useState<boolean | null>(null);
   const [locations, setLocations] = useState<DataLocations | null>(null);
+  const [autoUpdate, setAutoUpdate] = useState(autoCheckEnabled);
+  const [checking, setChecking] = useState(false);
+  const [version, setVersion] = useState<string | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,6 +96,10 @@ export function SettingsModal({
         setStoreInFolderState(s.storeInFolder);
       })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => {});
   }, []);
 
   const refreshLocations = useCallback(() => {
@@ -147,6 +166,21 @@ export function SettingsModal({
         : "Trove will keep its data on this Mac only",
       { kind: "success" }
     );
+  };
+
+  const toggleAutoUpdate = (next: boolean) => {
+    setAutoUpdate(next);
+    setAutoCheck(next);
+  };
+
+  const checkNow = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      await checkForUpdates({ manual: true });
+    } finally {
+      setChecking(false);
+    }
   };
 
   const QUALITY_OPTIONS: { id: VisionQuality; title: string; sub: string }[] = [
@@ -277,6 +311,41 @@ export function SettingsModal({
                     location={locations?.app ?? null}
                     absentNote="Not created yet."
                   />
+                </div>
+              </section>
+            )}
+
+            {section === "updates" && (
+              <section className="set-sec">
+                <h3 className="set-panel-title">Updates</h3>
+                <p className="set-desc">
+                  New versions are published on GitHub. Checking downloads a
+                  small file listing the latest version; nothing about your
+                  library is sent.
+                </p>
+                <label className={`set-toggle ${autoUpdate ? "on" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={autoUpdate}
+                    onChange={(e) => toggleAutoUpdate(e.target.checked)}
+                  />
+                  <span className="set-opt-body">
+                    <span className="set-opt-title">
+                      Check for updates when Trove opens
+                    </span>
+                    <span className="set-opt-sub">
+                      The only time Trove goes online. Turned off, it only
+                      checks when you click Check now.
+                    </span>
+                  </span>
+                </label>
+                <div className="set-update-row">
+                  <span className="set-update-version">
+                    {version ? `You have Trove ${version}` : ""}
+                  </span>
+                  <button className="btn" disabled={checking} onClick={checkNow}>
+                    {checking ? "Checking…" : "Check now"}
+                  </button>
                 </div>
               </section>
             )}

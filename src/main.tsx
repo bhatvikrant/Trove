@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { scheduleLaunchCheck } from "./updater";
 import "./styles.css";
 
 // Inside Tauri the window is translucent and the sidebar shows real vibrancy;
@@ -17,4 +18,7 @@ const mount = () =>
 // Browser QA only: `VITE_MOCK=1` (or `=demo`, for README screenshots) swaps the Rust core for
 // synthetic data. The branch is compiled out of every normal build.
 if (import.meta.env.VITE_MOCK) import("./devMock").then(mount);
-else mount();
+else {
+  mount();
+  scheduleLaunchCheck();
+}
