@@ -177,7 +177,7 @@ pub fn coverage(conn: &Connection) -> (i64, i64) {
 
 // ---------------------------------------------------------------- searching
 
-/// Cosine similarity of every stored vector against `q`, best first.
+/// Cosine similarity of every candidate vector against `q`, best first.
 ///
 /// Brute force, streamed straight out of SQLite: no index, no cached matrix, no
 /// vector database. 768 dims is small enough that the dot products are not the
@@ -185,8 +185,23 @@ pub fn coverage(conn: &Connection) -> (i64, i64) {
 /// enough that a library-sized scan stays interactive. Rows whose model or
 /// width doesn't match are skipped by the query, so a model change can't mix
 /// two embedding spaces.
-pub fn search(conn: &Connection, q: &[f32], floor: f32, limit: usize) -> Vec<(i64, f32)> {
+/// `allowed`, when given, is the set of assets the query's other constraints
+/// left standing — a place, a date, a person. Ranking has to happen inside that
+/// set, not before it: "photos in Bangalore" has only a few hundred candidates
+/// in a library of fifty thousand, and the globally nearest hundred vectors
+/// could easily contain none of them, leaving a search that should have worked
+/// with nothing to show.
+pub fn search(
+    conn: &Connection,
+    q: &[f32],
+    floor: f32,
+    limit: usize,
+    allowed: Option<&std::collections::HashSet<i64>>,
+) -> Vec<(i64, f32)> {
     if q.len() != DIM {
+        return Vec::new();
+    }
+    if allowed.is_some_and(|a| a.is_empty()) {
         return Vec::new();
     }
     let mut stmt = match conn.prepare(
@@ -204,7 +219,7 @@ pub fn search(conn: &Connection, q: &[f32], floor: f32, limit: usize) -> Vec<(i6
 
     let mut hits: Vec<(i64, f32)> = Vec::new();
     for (id, blob) in rows.flatten() {
-        if blob.len() != DIM * 2 {
+        if blob.len() != DIM * 2 || allowed.is_some_and(|a| !a.contains(&id)) {
             continue;
         }
         // Dot product straight off the bytes: converting a whole Vec<f32> per
@@ -496,7 +511,7 @@ mod tests {
             store(&tx, 3, &mixed).unwrap();
             tx.commit().unwrap();
         }
-        let hits = search(&conn, &target, -1.0, 10);
+        let hits = search(&conn, &target, -1.0, 10, None);
         assert_eq!(hits.len(), 3);
         assert_eq!(hits[0].0, 2, "exact match should rank first");
         assert_eq!(hits[1].0, 3, "the blend should come second");
@@ -504,9 +519,33 @@ mod tests {
 
         // The floor is what keeps "a beach" from returning the whole library.
         // The blend sits near 0.707 from the target, so 0.9 excludes it.
-        let strict = search(&conn, &target, 0.9, 10);
+        let strict = search(&conn, &target, 0.9, 10, None);
         assert_eq!(strict.len(), 1, "only the exact match clears a 0.99 floor");
         assert_eq!(strict[0].0, 2);
+    }
+
+    /// Ranking inside a constrained set: the nearest photo in the library is
+    /// not the answer when the query also said where it was taken.
+    #[test]
+    fn search_can_be_restricted_to_candidates() {
+        let mut conn = db();
+        let target = unit(10);
+        let other = unit(11);
+        conn.execute("INSERT INTO assets(id,kind) VALUES(1,'image'),(2,'image')", []).unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            store(&tx, 1, &other).unwrap();
+            store(&tx, 2, &target).unwrap();
+            tx.commit().unwrap();
+        }
+        let only_one: std::collections::HashSet<i64> = [1].into_iter().collect();
+        let hits = search(&conn, &target, -1.0, 10, Some(&only_one));
+        assert_eq!(hits.len(), 1, "the excluded best match must not come back");
+        assert_eq!(hits[0].0, 1);
+
+        // Constraints that matched nothing: there is nothing to rank.
+        let none: std::collections::HashSet<i64> = std::collections::HashSet::new();
+        assert!(search(&conn, &target, -1.0, 10, Some(&none)).is_empty());
     }
 
     /// A stored vector from another model must never be compared against this
@@ -520,7 +559,7 @@ mod tests {
             rusqlite::params![DIM as i64, to_bytes(&unit(5))],
         )
         .unwrap();
-        assert!(search(&conn, &unit(5), -1.0, 10).is_empty());
+        assert!(search(&conn, &unit(5), -1.0, 10, None).is_empty());
         assert_eq!(coverage(&conn), (0, 1), "a foreign vector is not coverage");
     }
 
@@ -669,7 +708,7 @@ mod real_library {
             // carry state from the last one.
             assert_eq!(enc.encode(q).unwrap(), v, "encoding is not deterministic");
 
-            let hits = search(&conn, &v, MATCH_FLOOR, 10);
+            let hits = search(&conn, &v, MATCH_FLOOR, 10, None);
             let mut last = f32::INFINITY;
             for (_, s) in &hits {
                 assert!(*s <= last, "search returned out of order");
@@ -752,9 +791,9 @@ mod real_library {
         let q = from_bytes(&to_bytes(&q)).unwrap();
         // One warm pass, then measure: the first query pays for SQLite's page
         // cache, and a user's first search pays that too but only once.
-        let _ = search(&conn, &q, -1.0, 50);
+        let _ = search(&conn, &q, -1.0, 50, None);
         let t0 = std::time::Instant::now();
-        let hits = search(&conn, &q, -1.0, 50);
+        let hits = search(&conn, &q, -1.0, 50, None);
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(hits.len(), 50);
         let profile = if cfg!(debug_assertions) { "debug" } else { "release" };

@@ -191,8 +191,8 @@ export function Toolbar({
           value={search}
           spellCheck={false}
           autoCorrect="off"
-          aria-label="Search photos by name, text in the photo, people, places, or what's in them"
-          title="Search names, text in photos, people, places, or what's in them (⌘F)"
+          aria-label="Search in plain words: what's in a photo, a place, a person, a date, or text in the photo"
+          title="Search in plain words — try “photos in Goa last summer” (⌘F)"
           onChange={(e) => onSearch(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") {

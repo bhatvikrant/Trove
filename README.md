@@ -85,6 +85,11 @@ originals are never copied or modified; Trove only reads them and stores small d
   Country → City, shown on an offline world map with clustered pins.
 
 **Filter & find**
+- 💬 **Search in plain words** — *"photos in Goa last summer"*, *"videos with Asha"*,
+  *"favourite screenshots from December"*. Places, people, dates, cameras and media types
+  are read out of the sentence and become filters; the rest is matched against the text in
+  your photos and, with the visual model installed, against what they look like. Chips
+  under the toolbar show exactly how your query was read.
 - 🔎 **Combinable filters** — media type, favorites, camera, format, orientation, and scene
   labels all combine with the date range across every collection and search.
 - ❤️ **Favourites** — heart assets (`.`) and find them in their own collection.

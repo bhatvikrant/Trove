@@ -24,7 +24,7 @@ import type {
   RecentFolder,
   Settings,
   SavedSpecialDate,
-  SearchHit,
+  SearchResult,
   SlideshowConfig,
   SlideshowItem,
   SlideshowPreset,
@@ -249,14 +249,17 @@ export async function getFaceThumb(
 }
 
 /**
- * Ranked full-text search over file names, recognized text, scene labels,
- * people, places and cameras — constrained to the active filter.
+ * Search in natural language. The backend splits the query into constraints it
+ * can answer exactly (place, person, date, camera, media kind) and a phrase
+ * describing the photo, which goes to full-text search and to the semantic
+ * model; both are constrained to the active filter. `understood` reports the
+ * constraints it read, for the UI to show.
  */
 export async function searchAssets(
   query: string,
   filter?: AssetFilter,
   limit = 500
-): Promise<SearchHit[]> {
+): Promise<SearchResult> {
   return invoke("search_assets", { query, filter: filter ?? null, limit });
 }
 

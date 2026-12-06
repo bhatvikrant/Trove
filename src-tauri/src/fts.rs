@@ -159,16 +159,56 @@ pub fn remove_asset(conn: &Connection, id: i64) -> rusqlite::Result<()> {
 /// Diacritics need no handling here: FTS5 runs the query through the same
 /// tokenizer, which was configured to fold them.
 pub fn match_query(input: &str) -> Option<String> {
-    let terms: Vec<String> = input
+    Some(join(&terms(input)?, "AND"))
+}
+
+/// The same terms, but any one of them is enough — ranked, so a photo matching
+/// three of them still comes first.
+///
+/// This is what a sentence needs. "in front of the Atlassian logo" ANDed
+/// together asks for a photo whose indexed text contains every one of those
+/// words and finds nothing; ORed, the photo with "Atlassian" read off the wall
+/// comes top, which is the answer. Used as the fallback when the stricter form
+/// finds nothing.
+pub fn match_any(input: &str) -> Option<String> {
+    let t = terms(input)?;
+    (t.len() > 1).then(|| join(&t, "OR"))
+}
+
+/// Function words. They are indexed (the tokenizer keeps everything), so
+/// leaving them in an `AND` query means a photo has to contain "the" to match,
+/// and in an `OR` query they drag in the whole library. Dropped unless the
+/// query is nothing but them, in which case they are all there is to search for.
+const STOP: &[&str] = &[
+    "a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "from", "with", "by",
+    "is", "are", "was", "were", "be", "it", "its", "this", "that", "these", "those", "my", "me",
+    "i", "we", "our", "there", "here", "near", "into", "onto", "over", "as",
+];
+
+/// Split the way the `unicode61` tokenizer did when indexing, so each term
+/// matches tokens that are actually stored.
+fn terms(input: &str) -> Option<Vec<String>> {
+    let all: Vec<String> = input
         .split(|c: char| !c.is_alphanumeric())
         .filter(|t| !t.is_empty())
         .map(|t| t.to_string())
         .collect();
-    if terms.is_empty() {
+    if all.is_empty() {
         return None;
     }
+    let kept: Vec<String> = all
+        .iter()
+        .filter(|t| !STOP.contains(&t.to_lowercase().as_str()))
+        .cloned()
+        .collect();
+    Some(if kept.is_empty() { all } else { kept })
+}
+
+/// Quote every term as a phrase and join them, so nothing the user typed can
+/// act as FTS5 syntax. The last term gets a `*` for search-as-you-type.
+fn join(terms: &[String], op: &str) -> String {
     let last = terms.len() - 1;
-    let expr = terms
+    terms
         .iter()
         .enumerate()
         .map(|(i, t)| {
@@ -179,8 +219,7 @@ pub fn match_query(input: &str) -> Option<String> {
             }
         })
         .collect::<Vec<_>>()
-        .join(" AND ");
-    Some(expr)
+        .join(&format!(" {op} "))
 }
 
 /// The `WITH m AS (…)` clause that ranks matches and extracts a snippet.
@@ -248,6 +287,28 @@ mod tests {
         assert_eq!(match_query("goa bea").unwrap(), "\"goa\" AND \"bea\"*");
     }
 
+    #[test]
+    fn function_words_are_dropped() {
+        assert_eq!(
+            match_query("in front of the Atlassian logo").unwrap(),
+            "\"front\" AND \"Atlassian\" AND \"logo\"*"
+        );
+    }
+
+    #[test]
+    fn a_query_of_only_function_words_keeps_them() {
+        assert_eq!(match_query("the").unwrap(), "\"the\"*");
+    }
+
+    #[test]
+    fn any_mode_ors_the_terms_and_needs_two() {
+        assert_eq!(
+            match_any("in front of the Atlassian logo").unwrap(),
+            "\"front\" OR \"Atlassian\" OR \"logo\"*"
+        );
+        assert!(match_any("beach").is_none(), "one term is already an OR of one");
+    }
+
     // ---- End-to-end: the signals that used to be unreachable from the search
     // box, over a real database.
 
@@ -294,6 +355,34 @@ mod tests {
 
     fn names(conn: &rusqlite::Connection, q: &str) -> Vec<String> {
         search(conn, q).into_iter().map(|(n, _)| n).collect()
+    }
+
+    /// The same, with `match_any`: what a sentence needs.
+    fn names_any(conn: &rusqlite::Connection, q: &str) -> Vec<String> {
+        let expr = match_any(q).expect("searchable query");
+        let sql = format!(
+            "{} SELECT name FROM assets JOIN m ON m.fts_id = assets.id
+             ORDER BY m.rank, capture_ts DESC",
+            ranked_cte()
+        );
+        let mut stmt = conn.prepare(&sql).unwrap();
+        let rows = stmt.query_map([expr], |r| r.get::<_, String>(0)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    }
+
+    /// A sentence finds nothing when every word is required, and the right
+    /// photo when any word will do.
+    #[test]
+    fn a_sentence_matches_on_any_word() {
+        let conn = seeded("sentence");
+        // No one photo is an Acme invoice *and* in Panaji, so requiring every
+        // word finds nothing at all.
+        let sentence = "the acme invoice i took in panaji";
+        assert!(names(&conn, sentence).is_empty());
+        // Any word will do, and the photo matching the most comes first.
+        let any = names_any(&conn, sentence);
+        assert_eq!(any[0], "scan.png", "{any:?}");
+        assert!(any.contains(&"IMG_4821.HEIC".to_string()), "{any:?}");
     }
 
     #[test]

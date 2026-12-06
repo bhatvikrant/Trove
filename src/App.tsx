@@ -12,6 +12,7 @@ import { DuplicatesView } from "./components/DuplicatesView";
 import { DeletedView } from "./components/DeletedView";
 import { EmptyState } from "./components/EmptyState";
 import { FilterChips } from "./components/FilterChips";
+import { QueryReading } from "./components/QueryReading";
 import { activeFacetCount } from "./components/FiltersMenu";
 import { PlacesMap } from "./components/PlacesMap";
 import { SettingsModal } from "./components/SettingsModal";
@@ -73,7 +74,7 @@ import {
   type PetGroup,
   type Places,
   type SavedSpecialDate,
-  type SearchHit,
+  type SearchResult,
   type SlideshowConfig,
   type SlideshowItem,
   type View,
@@ -220,7 +221,7 @@ export default function App() {
   );
   const [filter, setFilter] = useState<AssetFilter>(EMPTY_FILTER);
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [search, setSearch] = useState<SearchResult | null>(null);
 
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [summary, setSummary] = useState<LibrarySummary | null>(null);
@@ -441,13 +442,13 @@ export default function App() {
   useEffect(() => {
     const q = query.trim();
     if (!root || !q) {
-      setHits(null);
+      setSearch(null);
       return;
     }
     let alive = true;
     const t = window.setTimeout(() => {
       searchAssets(q, scope ?? filter)
-        .then((r) => alive && setHits(r))
+        .then((r) => alive && setSearch(r))
         .catch((e) => console.error("search failed", e));
     }, 160);
     return () => {
@@ -520,7 +521,7 @@ export default function App() {
 
   const searching = query.trim().length > 0;
   /** What the grid is showing right now — search results or the view's list. */
-  const shown: Asset[] | null = searching ? hits : assets;
+  const shown: Asset[] | null = searching ? (search?.hits ?? null) : assets;
 
   const viewerList = viewer?.list ?? shown ?? [];
   const viewerIndex = viewer ? viewerList.findIndex((a) => a.id === viewer.id) : -1;
@@ -562,7 +563,7 @@ export default function App() {
     const apply = <T extends Asset>(list: T[] | null) =>
       list ? list.map((a) => (ids.has(a.id) ? { ...a, ...patch } : a)) : list;
     setAssets(apply);
-    setHits(apply);
+    setSearch((r) => (r ? { ...r, hits: apply(r.hits) ?? r.hits } : r));
     setViewer((v) => (v?.list ? { ...v, list: apply(v.list) } : v));
   }, []);
 
@@ -638,7 +639,7 @@ export default function App() {
       }
       const drop = <T extends Asset>(l: T[] | null) => (l ? l.filter((a) => !ids.has(a.id)) : l);
       setAssets(drop);
-      setHits(drop);
+      setSearch((r) => (r ? { ...r, hits: drop(r.hits) ?? r.hits } : r));
 
       const binIds: number[] = [];
       let trashed = 0;
@@ -943,7 +944,8 @@ export default function App() {
 
   const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? "item" : "items"}`;
   const subtitle = (() => {
-    if (searching) return hits ? `${count(hits.length)} for “${query.trim()}”` : "Searching…";
+    if (searching)
+      return search ? `${count(search.hits.length)} for “${query.trim()}”` : "Searching…";
     if (scope && assets) {
       if (gridSel > 1) return `${gridSel.toLocaleString()} of ${count(assets.length)} selected`;
       return count(assets.length);
@@ -1004,7 +1006,10 @@ export default function App() {
         <div className="empty">
           <Icon name="search" size={40} className="empty-icon" />
           <h2>No Results</h2>
-          <p>Nothing matches “{query.trim()}”. Try a word in the file name, text in the photo, a person, or a place.</p>
+          <p>
+            Nothing matches “{query.trim()}”. Try fewer words, or a place, person or date this
+            library has — ask in plain words, like “photos in Goa last summer”.
+          </p>
         </div>
       );
     }
@@ -1056,7 +1061,8 @@ export default function App() {
           />
         );
       }
-      const hitById = searching && hits ? new Map(hits.map((h) => [h.id, h])) : null;
+      const hitById =
+        searching && search ? new Map(search.hits.map((h) => [h.id, h])) : null;
       return (
         <PhotoGrid
           ref={gridRef}
@@ -1119,7 +1125,8 @@ export default function App() {
     }
   })();
 
-  const hitForViewer = searching && viewerAsset ? hits?.find((h) => h.id === viewerAsset.id) : undefined;
+  const hitForViewer =
+    searching && viewerAsset ? search?.hits.find((h) => h.id === viewerAsset.id) : undefined;
 
   return (
     <div className={`app${fullscreen ? " fullscreen" : ""}${root ? " has-root" : ""}${sidebarHidden ? " sb-hidden" : ""}`}>
@@ -1183,6 +1190,9 @@ export default function App() {
                   actions={toolbarActions}
                   onBack={backFrom}
                 />
+                {searching && search && (
+                  <QueryReading understood={search.understood} phrase={search.phrase} />
+                )}
                 {filtersApply && hasFacets && <FilterChips filter={filter} onChange={setFilter} />}
                 <div className="content-body">{content}</div>
               </>
