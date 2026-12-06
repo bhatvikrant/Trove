@@ -58,13 +58,23 @@ TARGETS = {
 }
 
 
+def pooled(out):
+    """The tower's embedding, whichever shape transformers hands back.
+
+    Up to transformers 4.x `get_image_features` / `get_text_features` returned
+    the pooled embedding itself; from 5.0 they return the sub-model's whole
+    `BaseModelOutputWithPooling`, whose `pooler_output` is that same tensor.
+    """
+    return getattr(out, "pooler_output", out)
+
+
 class ImageTower(torch.nn.Module):
     def __init__(self, m):
         super().__init__()
         self.m = m
 
     def forward(self, pixel_values):
-        f = self.m.get_image_features(pixel_values=pixel_values)
+        f = pooled(self.m.get_image_features(pixel_values=pixel_values))
         return f / f.norm(dim=-1, keepdim=True)
 
 
@@ -74,7 +84,7 @@ class TextTower(torch.nn.Module):
         self.m = m
 
     def forward(self, input_ids):
-        f = self.m.get_text_features(input_ids=input_ids)
+        f = pooled(self.m.get_text_features(input_ids=input_ids))
         return f / f.norm(dim=-1, keepdim=True)
 
 
