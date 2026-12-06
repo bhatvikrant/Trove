@@ -28,17 +28,54 @@ pub const DIM: usize = 768;
 /// graph has it baked in as a fixed shape.
 const TEXT_TOKENS: usize = 64;
 
-/// Below this cosine a "match" is just the nearest thing in the library, not
-/// something the query actually describes.
+/// Below this cosine nothing in the library is worth showing at all.
 ///
 /// SigLIP's scores are not calibrated probabilities and its learned sigmoid
 /// does not make them so: `logit_scale` 117.33 with `logit_bias` -12.93 puts
 /// even correct matches near p=0.03, because that bias is tuned for a training
-/// batch that is overwhelmingly negative pairs. A raw cosine floor does work.
-/// Measured over 130 photos of a real library, concepts that are present top
-/// out at 0.068-0.080 and concepts that are absent at 0.000-0.009. One library,
-/// one model: re-measure before trusting this.
+/// batch that is overwhelmingly negative pairs. So a raw cosine it is.
+///
+/// This catches only the queries that are nowhere near the library: measured
+/// over a 321-photo library, "a baby sleeping" tops out at -0.018, "a sandy
+/// beach with palm trees" at 0.002, "a dog running in a park" at 0.011.
+///
+/// It cannot do more than that, and an earlier measurement over 130 photos
+/// suggesting it could (present concepts 0.068-0.080, absent 0.000-0.009) does
+/// not survive a second library. There the absent "wedding cake" tops out at
+/// 0.0502 and the absent "a photo of a snow covered mountain" at 0.0602, both
+/// ABOVE the present "food" at 0.0477 — the distributions overlap, so no
+/// absolute cutoff separates a concept the library has from one it lacks. Ask
+/// for something that isn't there and the nearest thing comes back; that is
+/// what `TAIL_RATIO` and the UI's "matching ..." line are for, not this.
 pub const MATCH_FLOOR: f32 = 0.03;
+
+/// How far below a query's own best match a hit can sit and still belong to it.
+///
+/// The absolute score of a true match moves with the wording: "food" tops out
+/// at 0.048 over the same library where "racing car" reaches 0.080 and "a group
+/// photo of people in team shirts" reaches 0.133. What travels better is the
+/// shape of the list. A query the library answers decays slowly — "racing car"
+/// is still at 0.81 of its best by the twelfth hit — while the tail of a query
+/// it half-answers falls away, and those stragglers are the nearest remaining
+/// thing rather than another answer.
+///
+/// At 0.7, "food" over that library keeps its six table-and-plates photos and
+/// drops the logo sculpture and the empty restaurant that sat at 0.68 and 0.66
+/// of the best score. Lower ratios keep them; much higher starts cutting into
+/// slowly-decaying queries that are all genuine matches.
+///
+/// It is a trade, not a classifier. The same library's "in front of the
+/// Atlassian logo" goes from 35 semantic hits to 11, and two of the lost ones
+/// are real — photos whose logo the OCR mangled, sitting at 0.64 and 0.62 of a
+/// best match that was unusually strong. A ratio loose enough to keep them is
+/// loose enough to keep the empty restaurant.
+///
+/// Two alternatives measured over the same library and rejected: a higher
+/// absolute floor (the distributions overlap — see MATCH_FLOOR), and a cut at
+/// mean + k standard deviations over every score in the library, where the
+/// absent "wedding cake" reaches 3.15 sd and the present "a formula one racing
+/// car" only 2.20.
+pub const TAIL_RATIO: f32 = 0.7;
 
 /// Where the downloaded model lives, if it is installed.
 ///
@@ -233,6 +270,13 @@ pub fn search(
         }
     }
     hits.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // Keep what belongs to this query, not everything that cleared the floor:
+    // see TAIL_RATIO. Measured against the best score this query actually
+    // found, so it costs nothing when every hit is a good one.
+    if let Some(top) = hits.first().map(|(_, s)| *s).filter(|s| *s > 0.0) {
+        let cut = top * TAIL_RATIO;
+        hits.retain(|(_, s)| *s >= cut);
+    }
     hits.truncate(limit);
     hits
 }
@@ -490,38 +534,85 @@ mod tests {
         assert!(from_bytes(&vec![0u8; DIM * 2]).is_some());
     }
 
+    /// A vector `w` of the way from `target` towards `other`, something the
+    /// library holds that is not quite what was asked for. Stored vectors are
+    /// normalised, so w=0.3 scores ~0.92 against the target and w=0.6 ~0.54.
+    fn blend(target: &[f32], other: &[f32], w: f32) -> Vec<f32> {
+        target
+            .iter()
+            .zip(other)
+            .map(|(a, b)| a * (1.0 - w) + b * w)
+            .collect()
+    }
+
     #[test]
     fn search_ranks_by_similarity_and_respects_the_floor() {
         let mut conn = db();
         let target = unit(10);
         let other = unit(11);
-        // A vector halfway between the two: still nearer the target than
-        // `other` is, but far enough to fall below a strict floor.
-        let mixed: Vec<f32> = target
-            .iter()
-            .zip(&other)
-            .map(|(a, b)| a * 0.5 + b * 0.5)
-            .collect();
-        conn.execute("INSERT INTO assets(id,kind) VALUES(1,'image'),(2,'image'),(3,'image')", [])
-            .unwrap();
+        conn.execute(
+            "INSERT INTO assets(id,kind) VALUES(1,'image'),(2,'image'),(3,'image')",
+            [],
+        )
+        .unwrap();
         {
             let tx = conn.transaction().unwrap();
             store(&tx, 1, &other).unwrap();
             store(&tx, 2, &target).unwrap();
-            store(&tx, 3, &mixed).unwrap();
+            store(&tx, 3, &blend(&target, &other, 0.3)).unwrap();
             tx.commit().unwrap();
         }
         let hits = search(&conn, &target, -1.0, 10, None);
-        assert_eq!(hits.len(), 3);
         assert_eq!(hits[0].0, 2, "exact match should rank first");
-        assert_eq!(hits[1].0, 3, "the blend should come second");
+        assert_eq!(hits[1].0, 3, "the near-miss should come second");
         assert!(hits[0].1 > 0.999, "self-similarity should be ~1: {}", hits[0].1);
 
         // The floor is what keeps "a beach" from returning the whole library.
-        // The blend sits near 0.707 from the target, so 0.9 excludes it.
-        let strict = search(&conn, &target, 0.9, 10, None);
-        assert_eq!(strict.len(), 1, "only the exact match clears a 0.99 floor");
+        let strict = search(&conn, &target, 0.95, 10, None);
+        assert_eq!(strict.len(), 1, "only the exact match clears a 0.95 floor");
         assert_eq!(strict[0].0, 2);
+    }
+
+    /// What clears the floor is not automatically an answer: a hit far below
+    /// this query's own best match is the nearest thing left over, not another
+    /// photo of what was asked for.
+    #[test]
+    fn the_tail_far_below_the_best_match_is_dropped() {
+        let mut conn = db();
+        let target = unit(10);
+        let other = unit(11);
+        conn.execute(
+            "INSERT INTO assets(id,kind) VALUES(1,'image'),(2,'image'),(3,'image')",
+            [],
+        )
+        .unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            store(&tx, 1, &blend(&target, &other, 0.05)).unwrap();
+            store(&tx, 2, &target).unwrap();
+            store(&tx, 3, &blend(&target, &other, 0.6)).unwrap();
+            tx.commit().unwrap();
+        }
+        // Asked with no floor at all, and the straggler is still the third
+        // nearest vector in the library. It goes anyway.
+        let hits = search(&conn, &target, -1.0, 10, None);
+        assert_eq!(hits.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [2, 1]);
+
+        // The cut is relative, so a list that decays slowly keeps all of it.
+        let mut conn = db();
+        conn.execute(
+            "INSERT INTO assets(id,kind) VALUES(1,'image'),(2,'image'),(3,'image')",
+            [],
+        )
+        .unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            store(&tx, 1, &blend(&target, &other, 0.05)).unwrap();
+            store(&tx, 2, &blend(&target, &other, 0.1)).unwrap();
+            store(&tx, 3, &blend(&target, &other, 0.2)).unwrap();
+            tx.commit().unwrap();
+        }
+        assert_eq!(search(&conn, &target, -1.0, 10, None).len(), 3);
     }
 
     /// Ranking inside a constrained set: the nearest photo in the library is

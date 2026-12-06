@@ -164,6 +164,51 @@ library. `tools/convert-siglip.py` reproduces the model; `src-tauri/vision/clip.
 | Cost per photo | **~36 ms** for OCR + faces + scenes + embedding together (130 photos in 4.7 s, 8 cores) |
 | Retrieval vs reference | top-1 **7/8**, top-5 overlap **80%**, top-10 **88%** over 110 photos |
 
+### A second library says the floor was never a detector (2026-12-06)
+
+`MATCH_FLOOR` was set from 130 photos where present concepts scored 0.068-0.080
+and absent ones 0.000-0.009, and the note under it said to re-measure before
+trusting that. Re-measured over a different 321-photo library, it does not hold:
+
+| query | present? | top cosine |
+| --- | --- | --- |
+| "a group photo of people in team shirts" | yes | 0.133 |
+| "a formula one racing car" | yes | 0.098 |
+| "a photo of a snow covered mountain" | **no** | 0.060 |
+| "wedding cake" | **no** | 0.050 |
+| "food" | yes | 0.048 |
+| "a cat" | no | 0.024 |
+| "a dog running in a park" | no | 0.011 |
+| "a sandy beach with palm trees" | no | 0.002 |
+
+The distributions overlap, so no absolute cutoff tells a concept the library has
+from one it lacks. The floor still earns its place at the bottom of that range —
+it stops a query that is nowhere near the library from returning its least-bad
+photo — but nothing more. Ask for a wedding cake and the nearest white-tablecloth
+shot comes back; the honest answer to that is the UI saying what it matched on,
+not a number.
+
+Two things also measured and rejected:
+
+- **A higher floor.** Any cutoff that rejects "wedding cake" at 0.050 also
+  rejects every hit for "food", whose best is 0.048.
+- **Standard deviations instead of an absolute scale.** Over all 321 scores the
+  absent "wedding cake" reaches mean + 3.15 sd and the present "a formula one
+  racing car" only 2.20. Worse than the raw cosine, and more machinery.
+
+What did work is `TAIL_RATIO`: keep what is within 70% of the score this query
+itself achieved. The absolute scale of a true match moves with the wording —
+"food" tops out at 0.048 where "racing car" reaches 0.080 over the same photos —
+but a query the library answers decays slowly, and the stragglers under one it
+half-answers are the nearest thing left rather than more answers. The prompt
+template usually recommended for CLIP does not rescue the bare noun here:
+"a photo of food" scores 0.032 against the same library where "food" scores
+0.048.
+
+It is a trade and not a classifier. "food" loses the logo sculpture and the
+empty restaurant it should never have shown, and "in front of the Atlassian
+logo" drops from 35 semantic hits to 11, two of which were real.
+
 Five things worth keeping, three of them mistakes:
 
 **Validate compression on real photographs, never on noise.** Weight-only int8 scored
