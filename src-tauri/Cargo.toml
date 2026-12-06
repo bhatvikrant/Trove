@@ -21,6 +21,15 @@ trash = "5"
 reverse_geocoder = "4"
 isocountry = "0.3"
 base64 = "0.22"
+# Embeddings are stored as f16 to halve the index: 768 dims x 2 bytes is
+# 1.5 KB a photo, ~75 MB for 50k, against 150 MB at f32.
+half = "2"
+# SigLIP tokenises with a SentencePiece Unigram model. Its normalizer includes
+# a precompiled charsmap that is not reasonably reimplementable, so use the
+# reference implementation and read the tokenizer.json that ships with the
+# model. fancy-regex rather than the default onig: the crate requires one of
+# the two, and fancy-regex is pure Rust so there is no C library to build.
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
 
 [profile.release]
 codegen-units = 1

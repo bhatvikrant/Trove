@@ -143,6 +143,17 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
             created_at INTEGER NOT NULL
          );
 
+         -- One CLIP-style embedding per asset, L2-normalised, stored as
+         -- `dim` little-endian f16s. `model` identifies which encoder produced
+         -- it so a model change can invalidate rather than silently mix
+         -- vectors from two different spaces in one index.
+         CREATE TABLE IF NOT EXISTS asset_embeddings (
+            asset_id INTEGER PRIMARY KEY,
+            model    TEXT NOT NULL,
+            dim      INTEGER NOT NULL,
+            vec      BLOB NOT NULL
+         );
+
          -- Saved special dates / occasions (recurring month+day), durable across
          -- folders. Used by the Occasions tab and slideshow.
          CREATE TABLE IF NOT EXISTS special_dates (

@@ -6,6 +6,7 @@ mod fts;
 mod indexer;
 mod metadata;
 mod places;
+mod embed;
 mod sidecar;
 mod thumbs;
 mod vision;
@@ -28,6 +29,11 @@ struct AppState {
     root: Mutex<Option<PathBuf>>,
     generation: Arc<AtomicU64>,
     vision_helper: Option<PathBuf>,
+    /// The query-side half of semantic search: a helper process and tokenizer
+    /// held open across queries. Built on first use rather than at launch,
+    /// because the model can be installed while the app is running, and left
+    /// None when it isn't installed at all.
+    clip: Mutex<Option<Arc<embed::TextEncoder>>>,
     /// The indexing run in flight, if any. Independent of `root`: a run keeps
     /// going after the user returns to the welcome screen, and starts before any
     /// folder is open when a launch resumes the last one.
@@ -688,40 +694,78 @@ fn map_search_hit(r: &rusqlite::Row) -> rusqlite::Result<SearchHit> {
     })
 }
 
-/// Search the index: file names, OCR text, scene labels, people, places and
-/// cameras, ranked, and constrained by the active filter.
-#[tauri::command]
-async fn search_assets(
-    query: String,
-    filter: Option<Filter>,
-    limit: i64,
-    state: State<'_, AppState>,
-) -> Result<Vec<SearchHit>, String> {
-    let conn = state.db.lock().unwrap();
-
-    if let Some(expr) = fts::match_query(&query) {
-        let (conds, mut binds) = filter_conditions(&filter);
-        let sql = format!(
-            "{} SELECT {ASSET_COLS}, m.snip
-             FROM assets JOIN m ON m.fts_id = assets.id{}
-             ORDER BY m.rank, capture_ts DESC
-             LIMIT ?",
-            fts::ranked_cte(),
-            where_clause(&conds)
-        );
-        binds.insert(0, Box::new(expr));
-        binds.push(Box::new(limit));
-        let hits = run_query(&conn, &sql, &binds, map_search_hit)?;
-        if !hits.is_empty() {
-            return Ok(hits);
-        }
+/// The query-side encoder, built on first use.
+///
+/// None whenever semantic search isn't available: no helper, or the model isn't
+/// installed. Checked on every call rather than cached, because the model can
+/// arrive while the app is running — it's three `stat`s.
+fn text_encoder(state: &AppState) -> Option<Arc<embed::TextEncoder>> {
+    let helper = state.vision_helper.as_ref()?;
+    let app_data = state.db_path.parent()?;
+    if !embed::installed(app_data) {
+        return None;
     }
+    let mut guard = state.clip.lock().ok()?;
+    if guard.is_none() {
+        *guard = embed::TextEncoder::new(helper, &embed::model_dir(app_data)).map(Arc::new);
+    }
+    guard.clone()
+}
 
-    // Nothing matched a whole token — fall back to the substring search this
-    // used to do. FTS5 indexes tokens, so it can't find "48" inside
-    // "IMG_4821" or "voice" inside "INVOICE", and someone typing a fragment
-    // expects both to work.
-    let (mut conds, mut binds) = filter_conditions(&filter);
+/// Reciprocal-rank fusion constant, from the paper the method comes from.
+/// Large enough that the gap between ranks 1 and 2 isn't overwhelming, small
+/// enough that the top of each list still matters.
+const RRF_K: f32 = 60.0;
+
+/// How much each ranking counts. Text leads deliberately: a filename or an OCR
+/// hit is evidence about this photo, while a cosine is a judgement about a
+/// query that may not describe anything visual at all — "IMG_4821" still has a
+/// nearest neighbour. At these weights a semantic-only result lands around
+/// text position 60, so it fills in and promotes rather than displacing a text
+/// match, and when nothing matches textually the semantic list is the answer.
+const W_TEXT: f32 = 1.0;
+const W_SEM: f32 = 0.5;
+
+/// Contribution of one list's position (0-based) to the fused score.
+fn rrf(position: usize, weight: f32) -> f32 {
+    weight / (RRF_K + position as f32 + 1.0)
+}
+
+/// Full-text hits, best first. Empty when nothing matches a whole token.
+fn fts_hits(
+    conn: &Connection,
+    query: &str,
+    filter: &Option<Filter>,
+    limit: i64,
+) -> Result<Vec<SearchHit>, String> {
+    let Some(expr) = fts::match_query(query) else {
+        return Ok(Vec::new());
+    };
+    let (conds, mut binds) = filter_conditions(filter);
+    let sql = format!(
+        "{} SELECT {ASSET_COLS}, m.snip
+         FROM assets JOIN m ON m.fts_id = assets.id{}
+         ORDER BY m.rank, capture_ts DESC
+         LIMIT ?",
+        fts::ranked_cte(),
+        where_clause(&conds)
+    );
+    binds.insert(0, Box::new(expr));
+    binds.push(Box::new(limit));
+    run_query(conn, &sql, &binds, map_search_hit)
+}
+
+/// Substring hits — the search this used to do.
+///
+/// FTS5 indexes tokens, so it can't find "48" inside "IMG_4821" or "voice"
+/// inside "INVOICE", and someone typing a fragment expects both to work.
+fn like_hits(
+    conn: &Connection,
+    query: &str,
+    filter: &Option<Filter>,
+    limit: i64,
+) -> Result<Vec<SearchHit>, String> {
+    let (mut conds, mut binds) = filter_conditions(filter);
     let like = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
     conds.insert(
         0,
@@ -734,7 +778,134 @@ async fn search_assets(
         where_clause(&conds)
     );
     binds.push(Box::new(limit));
-    run_query(&conn, &sql, &binds, map_search_hit)
+    run_query(conn, &sql, &binds, map_search_hit)
+}
+
+/// Fetch the assets behind a list of semantic hits, keeping that order and
+/// dropping anything the active filter excludes.
+fn assets_in_order(
+    conn: &Connection,
+    ids: &[i64],
+    filter: &Option<Filter>,
+) -> Result<Vec<SearchHit>, String> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (mut conds, mut binds) = filter_conditions(filter);
+    let places = std::iter::repeat_n("?", ids.len()).collect::<Vec<_>>().join(",");
+    conds.insert(0, format!("id IN ({places})"));
+    for (i, id) in ids.iter().enumerate() {
+        binds.insert(i, Box::new(*id));
+    }
+    let sql = format!(
+        "SELECT {ASSET_COLS}, NULL FROM assets{}",
+        where_clause(&conds)
+    );
+    let found = run_query(conn, &sql, &binds, map_search_hit)?;
+    // SQL has no reason to honour the ranking, so reimpose it here.
+    let mut by_id: std::collections::HashMap<i64, SearchHit> =
+        found.into_iter().map(|h| (h.asset.id, h)).collect();
+    Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
+}
+
+/// Search the index: file names, OCR text, scene labels, people, places and
+/// cameras, plus — when the model is installed — what the photos actually look
+/// like, with the two rankings fused.
+#[tauri::command]
+async fn search_assets(
+    query: String,
+    filter: Option<Filter>,
+    limit: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<SearchHit>, String> {
+    // Encode the query before touching the database. The encoder runs a Core ML
+    // graph in another process, and no other command should be waiting on the
+    // database lock while it does. A single character or two is not a query
+    // anyone means visually, only a prefix they're still typing.
+    let vector = if query.trim().chars().count() >= 3 {
+        text_encoder(&state).and_then(|e| e.encode(query.trim()))
+    } else {
+        None
+    };
+
+    let conn = state.db.lock().unwrap();
+
+    // Text first, so the behaviour without a model is exactly what it was.
+    let mut text = fts_hits(&conn, &query, &filter, limit)?;
+    if text.is_empty() {
+        text = like_hits(&conn, &query, &filter, limit)?;
+    }
+
+    let Some(v) = vector else { return Ok(text) };
+
+    // Ask for more than we'll show: the fusion can promote something from deep
+    // in this list, and a hit the filter excludes shouldn't cost us a slot.
+    let sem = embed::search(
+        &conn,
+        &v,
+        embed::MATCH_FLOOR,
+        (limit as usize).saturating_mul(2).max(32),
+    );
+    if sem.is_empty() {
+        return Ok(text);
+    }
+
+    // Fuse by rank, never by score: BM25 is an unbounded negative number and a
+    // cosine is bounded in [-1, 1], so adding them would mean whichever
+    // happened to have the larger magnitude decided the order.
+    let mut score: std::collections::HashMap<i64, f32> = std::collections::HashMap::new();
+    for (i, h) in text.iter().enumerate() {
+        *score.entry(h.asset.id).or_insert(0.0) += rrf(i, W_TEXT);
+    }
+    let mut extra = Vec::new();
+    for (i, (id, _cos)) in sem.iter().enumerate() {
+        let e = score.entry(*id).or_insert(0.0);
+        *e += rrf(i, W_SEM);
+        if !text.iter().any(|h| h.asset.id == *id) {
+            extra.push(*id);
+        }
+    }
+
+    // Text hits keep their relative order on a tie, because this starts from
+    // their list and the sort below is stable.
+    let mut all = text;
+    all.extend(assets_in_order(&conn, &extra, &filter)?);
+    all.sort_by(|a, b| {
+        let (x, y) = (
+            score.get(&a.asset.id).copied().unwrap_or(0.0),
+            score.get(&b.asset.id).copied().unwrap_or(0.0),
+        );
+        y.total_cmp(&x)
+    });
+    all.truncate(limit.max(0) as usize);
+    Ok(all)
+}
+
+/// What the UI needs to explain the state of semantic search: whether the model
+/// is here at all, and how much of the library it has reached. Coverage lags
+/// behind installing the model by however long the backfill pass takes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SemanticStatus {
+    installed: bool,
+    embedded: i64,
+    images: i64,
+}
+
+#[tauri::command]
+async fn semantic_status(state: State<'_, AppState>) -> Result<SemanticStatus, String> {
+    let installed = state
+        .db_path
+        .parent()
+        .map(embed::installed)
+        .unwrap_or(false);
+    let conn = state.db.lock().unwrap();
+    let (embedded, images) = embed::coverage(&conn);
+    Ok(SemanticStatus {
+        installed,
+        embedded,
+        images,
+    })
 }
 
 #[derive(Serialize)]
@@ -2035,6 +2206,7 @@ fn main() {
                 root: Mutex::new(saved_root.clone()),
                 generation: Arc::new(AtomicU64::new(0)),
                 vision_helper,
+                clip: Mutex::new(None),
                 active: Arc::new(Mutex::new(None)),
             });
 
@@ -2063,6 +2235,7 @@ fn main() {
             get_date_tree,
             list_assets,
             search_assets,
+            semantic_status,
             get_thumb,
             get_preview,
             rename_asset,

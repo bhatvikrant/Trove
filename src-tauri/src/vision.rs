@@ -28,6 +28,10 @@ struct RawResult {
     text: String,
     #[serde(default)]
     faces: Vec<RawFace>,
+    /// base64 of little-endian f32s. Absent unless the CLIP model is installed,
+    /// which is the normal case — it is a ~405 MB opt-in download.
+    #[serde(default)]
+    embedding: Option<String>,
 }
 
 pub struct Face {
@@ -42,17 +46,45 @@ pub struct VisionData {
     pub labels: Vec<String>,
     pub text: String,
     pub faces: Vec<Face>,
+    /// The semantic embedding, when the CLIP model is installed.
+    pub embedding: Option<Vec<f32>>,
+}
+
+/// Decode base64'd little-endian f32s into a vector of the expected width.
+fn decode_floats(b64: &str, dim: usize) -> Option<Vec<f32>> {
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(b64.as_bytes())
+        .ok()?;
+    if raw.len() != dim * 4 {
+        return None; // not our shape; ignore rather than misread
+    }
+    Some(
+        raw.chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect(),
+    )
 }
 
 /// Run the macOS Vision helper over a batch of image paths (piped via stdin,
 /// one per line) and collect path → {labels, text}. A writer thread feeds
 /// stdin while we read stdout, so large batches can't deadlock on pipe buffers.
-pub fn run_batch(helper: &Path, paths: &[String], accurate: bool) -> HashMap<String, VisionData> {
+pub fn run_batch(
+    helper: &Path,
+    paths: &[String],
+    accurate: bool,
+    clip_model: Option<&Path>,
+) -> HashMap<String, VisionData> {
     let mut out = HashMap::new();
     if paths.is_empty() {
         return out;
     }
-    let mut child = match Command::new(helper)
+    let mut cmd = Command::new(helper);
+    // Only ask for embeddings when the model is actually installed. The helper
+    // ignores an unset variable and produces its usual output.
+    if let Some(m) = clip_model {
+        cmd.env("TROVE_CLIP_MODEL", m);
+    }
+    let mut child = match cmd
         .env("TROVE_OCR_MODE", if accurate { "accurate" } else { "fast" })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -97,12 +129,17 @@ pub fn run_batch(helper: &Path, paths: &[String], accurate: bool) -> HashMap<Str
                             })
                     })
                     .collect();
+                let embedding = r
+                    .embedding
+                    .as_deref()
+                    .and_then(|b| decode_floats(b, crate::embed::DIM));
                 out.insert(
                     r.path,
                     VisionData {
                         labels: r.labels.into_iter().map(|l| l.label).collect(),
                         text: r.text,
                         faces,
+                        embedding,
                     },
                 );
             }
@@ -124,7 +161,7 @@ mod tests {
         if !helper.exists() {
             return;
         }
-        let res = super::run_batch(&helper, &[img.clone()], true);
+        let res = super::run_batch(&helper, std::slice::from_ref(&img), true, None);
         let d = res.get(&img).expect("result for image");
         assert!(
             !d.text.is_empty() || !d.labels.is_empty(),

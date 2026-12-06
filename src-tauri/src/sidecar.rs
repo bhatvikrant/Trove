@@ -191,6 +191,9 @@ fn open_analysis(root: &Path, create: bool) -> Option<Connection> {
          CREATE TABLE IF NOT EXISTS a_faces (
             path TEXT, x REAL, y REAL, w REAL, h REAL, cluster INTEGER, embedding BLOB
          );
+         CREATE TABLE IF NOT EXISTS a_embed (
+            path TEXT PRIMARY KEY, model TEXT, dim INTEGER, vec BLOB
+         );
          CREATE INDEX IF NOT EXISTS idx_a_labels ON a_labels(path);
          CREATE INDEX IF NOT EXISTS idx_a_faces ON a_faces(path);",
     )
@@ -231,7 +234,9 @@ pub fn restore_analysis(central: &mut Connection, root: &Path) -> usize {
     // against a file that may live on a slow external volume, and holding the
     // central write lock across them blocks the UI connection long enough for its
     // commands to fail with "database is locked".
-    type Hit = (i64, Option<String>, Vec<String>, Vec<Face>);
+    /// id, OCR text, labels, faces, and the semantic vector if the sidecar
+    /// holds one for the model we search with.
+    type Hit = (i64, Option<String>, Vec<String>, Vec<Face>, Option<Vec<u8>>);
     let mut hits: Vec<Hit> = Vec::new();
     for (id, path, size, mtime) in candidates {
         let Some(relp) = rel(root, &path) else { continue };
@@ -270,7 +275,21 @@ pub fn restore_analysis(central: &mut Connection, root: &Path) -> usize {
             })
             .unwrap_or_default();
 
-        hits.push((id, socr, labels, faces));
+        // Only a vector from the model we're actually searching with: a
+        // sidecar written by a build with a different encoder describes a
+        // different space, and mixing the two silently ruins every score.
+        let vec: Option<Vec<u8>> = side
+            .query_row(
+                "SELECT vec FROM a_embed WHERE path=?1 AND model=?2 AND dim=?3",
+                rusqlite::params![&relp, crate::embed::MODEL_ID, crate::embed::DIM as i64],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .ok()
+            // Decoding is the honest test of "can we read this": a blob of the
+            // wrong width is a foreign or truncated vector, not a short one.
+            .filter(|b| crate::embed::from_bytes(b).is_some());
+
+        hits.push((id, socr, labels, faces, vec));
     }
     if hits.is_empty() {
         return 0;
@@ -280,7 +299,7 @@ pub fn restore_analysis(central: &mut Connection, root: &Path) -> usize {
         return 0;
     };
     let mut restored = 0usize;
-    for (id, socr, labels, faces) in &hits {
+    for (id, socr, labels, faces, vec) in &hits {
         let _ = tx.execute(
             "UPDATE assets SET ocr=?1, vision_done=1 WHERE id=?2",
             rusqlite::params![socr, id],
@@ -297,6 +316,16 @@ pub fn restore_analysis(central: &mut Connection, root: &Path) -> usize {
             let _ = tx.execute(
                 "INSERT INTO faces(asset_id,x,y,w,h,embedding,cluster_id) VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 rusqlite::params![id, x, y, w, h, emb, cluster],
+            );
+        }
+        // Embeddings cost ~36 ms of Core ML per photo to recompute, so
+        // carrying them across a rescan is the difference between a folder
+        // being instantly searchable and half an hour of re-analysis.
+        let _ = tx.execute("DELETE FROM asset_embeddings WHERE asset_id=?1", [id]);
+        if let Some(v) = vec {
+            let _ = tx.execute(
+                "INSERT INTO asset_embeddings(asset_id,model,dim,vec) VALUES(?1,?2,?3,?4)",
+                rusqlite::params![id, crate::embed::MODEL_ID, crate::embed::DIM as i64, v],
             );
         }
         restored += 1;
@@ -335,7 +364,7 @@ pub fn export_analysis(central: &Connection, root: &Path) {
     // Read labels/faces per asset up front, then write in one transaction.
     let Ok(tx) = side.transaction() else { return };
     if tx
-        .execute_batch("DELETE FROM a; DELETE FROM a_labels; DELETE FROM a_faces;")
+        .execute_batch("DELETE FROM a; DELETE FROM a_labels; DELETE FROM a_faces; DELETE FROM a_embed;")
         .is_err()
     {
         return;
@@ -381,6 +410,21 @@ pub fn export_analysis(central: &Connection, root: &Path) {
                 rusqlite::params![relp, x, y, w, h, cluster, emb],
             );
         }
+        // Stored with its model id, so a later build reading this sidecar can
+        // tell whether the vector still means anything to it.
+        let embedding: Option<(String, i64, Vec<u8>)> = central
+            .query_row(
+                "SELECT model,dim,vec FROM asset_embeddings WHERE asset_id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .ok();
+        if let Some((model, dim, vec)) = embedding {
+            let _ = tx.execute(
+                "INSERT OR REPLACE INTO a_embed(path,model,dim,vec) VALUES(?1,?2,?3,?4)",
+                rusqlite::params![relp, model, dim, vec],
+            );
+        }
     }
     let _ = tx.commit();
 }
@@ -411,7 +455,7 @@ mod tests {
         let fpath = file.to_string_lossy().to_string();
 
         // ---- Machine A: index with analysis, a favorite, and a named face.
-        let conn_a = db::open(&tmp.join("a.sqlite")).unwrap();
+        let mut conn_a = db::open(&tmp.join("a.sqlite")).unwrap();
         let id = insert_asset(&conn_a, &fpath, 1000, 1, "hello world");
         conn_a
             .execute("INSERT INTO asset_labels(asset_id,label) VALUES(?1,'beach')", [id])
@@ -422,6 +466,14 @@ mod tests {
                 rusqlite::params![id, vec![9u8, 8, 7, 6]],
             )
             .unwrap();
+        let vector: Vec<f32> = (0..crate::embed::DIM)
+            .map(|i| if i == 5 { 1.0 } else { 0.0 })
+            .collect();
+        {
+            let tx = db::write_tx(&mut conn_a).unwrap();
+            crate::embed::store(&tx, id, &vector).unwrap();
+            tx.commit().unwrap();
+        }
         conn_a
             .execute("INSERT INTO favorites(path) VALUES(?1)", [&fpath])
             .unwrap();
@@ -472,6 +524,20 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM named_faces WHERE name='Ana'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(named, 1, "name imported from curation.json");
+
+        // The semantic vector survives, pointing the same way it did on A:
+        // half an hour of Core ML per 50,000 photos is not worth redoing for a
+        // folder whose files haven't changed.
+        let blob: Vec<u8> = conn_b
+            .query_row(
+                "SELECT vec FROM asset_embeddings e JOIN assets a ON a.id=e.asset_id \
+                 WHERE a.path=?1 AND e.model=?2",
+                rusqlite::params![&fpath, crate::embed::MODEL_ID],
+                |r| r.get(0),
+            )
+            .expect("embedding restored");
+        let back = crate::embed::from_bytes(&blob).expect("stored at the expected width");
+        assert!(back[5] > 0.99, "same direction, not just the same length");
 
         // A changed file (different mtime) must NOT be restored -> re-analyzed.
         conn_b

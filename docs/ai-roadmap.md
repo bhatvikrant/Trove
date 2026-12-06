@@ -225,6 +225,63 @@ re-measure before trusting the constant.
 So the blend is: show semantic hits only above the floor, rank-normalise within the matched
 set, then combine with normalised BM25 — never add raw cosine to a BM25 score directly.
 
+### What's built (2026-12-06)
+
+The whole Rust side is in. `asset_embeddings` stores one f16 vector per image with the model
+id that produced it; the indexer stores them in the pass it already runs, backfills photos
+analysed before the model arrived, and the `.trove` sidecar carries them across a rescan.
+`search_assets` fuses the two rankings. With no model installed every one of these paths is
+inert and search behaves exactly as it did.
+
+| | result |
+| --- | --- |
+| Vectors stored by the real app | **321/321** images, correct model and width, all unit-norm |
+| App pipeline vs PyTorch reference, same 110 photos | cosine mean **0.9857** · min 0.9686 · p10 0.9785 |
+| Image→image nearest-neighbour agreement | **86%** @1 · 89% @5 · 93% @10 |
+| Text query ranking vs reference | top-1 **4/5** · overlap@5 **0.80** · @10 **0.93** |
+| f16 storage cost | **2.2×10⁻⁸** cosine — free, and it quarters the disk against f32 |
+| Embedding throughput | 110 photos in **4.0 s** (37 ms each, with OCR/faces/scenes) |
+| Query encode | **358 ms** first (loads the graph), **3 ms** after |
+| Cosine scan, 50k vectors | **35 ms** release · 1,423 ms debug (76.8 MB of blobs) |
+
+The floor earns its keep: over a library of racing and office photos, "a group of people
+posing for a photo" returns 10 hits topping out at 0.109 and "a racing car on a track" 6 at
+0.066, while "a dog", "a plate of food", "the beach at sunset" and "snow on a mountain"
+return **nothing at all**. Absent concepts produce no results rather than the nearest
+mediocre guess, which is the behaviour that makes semantic search feel trustworthy instead
+of random.
+
+Three more lessons, all from running it rather than reasoning about it:
+
+**Brute force is the right answer here, and now it's measured.** 35 ms to score 50,000
+vectors means no index, no cached matrix and no vector database — all of which would have
+added cache-invalidation bugs to buy nothing. The 40× debug/release gap is worth knowing
+though: the inner loop is 38 million f16 conversions and multiplies, exactly what an
+unoptimised build ruins, so this will feel slow under `tauri dev` and fine when shipped.
+
+**Buffered stdout deadlocks a persistent helper.** Encoding a query through a fresh process
+costs the full Core ML load every keystroke, so the helper is kept alive across queries —
+3 ms instead of 358. That turned a latent bug into a hang: `emit` used `print` and never
+flushed, and stdout is block-buffered on a pipe, so the reply sat in the helper's buffer
+while Rust blocked on the read. It was invisible for a year because every other mode exits
+immediately afterwards, and exiting flushes. The reply now flushes per line, and a watchdog
+kills a helper that doesn't answer in 10 s — a pipe read can't time out, so without one
+there is no way back from a wedged child.
+
+**Existence is not completeness.** An `.mlpackage` is a directory, so a download interrupted
+halfway leaves one that exists and is useless; the readiness check now compares each part
+against the byte sizes in `manifest.json`. Hashing all 405 MB would be the strict version and
+belongs in the installer, once, not in a check that runs on every keystroke.
+
+Still open, and both are product questions rather than code: the compiled `.mlmodelc` lands
+*beside* the `.mlpackage` rather than replacing it, so the real steady-state footprint is
+**776 MB, not 405** — and the model has to stay, because its timestamp is what stops a
+replaced encoder from quietly serving old vectors into an index that already holds new ones.
+At that size the model wants to live somewhere the user chooses. An int8 text tower would cut
+roughly 220 MB of it at a fidelity cost measured at 0.9995, but that number came from random
+token ids, the same method that already fooled this document once in both directions, so it
+needs re-measuring on real phrases before anyone acts on it.
+
 ### What this doesn't change
 
 The rest of the Layer 2 design stands, and none of it depended on which CLIP:

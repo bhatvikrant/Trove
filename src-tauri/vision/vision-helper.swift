@@ -24,6 +24,14 @@ func emit(_ obj: [String: Any]) {
     else { return }
     outLock.lock()
     print(s)
+    // Flush every line, don't wait for exit.
+    //
+    // stdout is a pipe here, not a terminal, so libc block-buffers it: without
+    // this the reply sits in the buffer until the process ends. That is
+    // invisible in the one-shot modes, which exit straight afterwards, and a
+    // deadlock in --embed-text, where the caller keeps one helper alive across
+    // queries and waits for each answer before sending the next.
+    fflush(stdout)
     outLock.unlock()
 }
 

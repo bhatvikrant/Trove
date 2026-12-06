@@ -607,10 +607,33 @@ fn run(
     rep.index(scanned, indexed, Some(total), true, None);
 
     // ---- Second pass: enrich images with Vision scene labels + OCR text.
+    //
+    // Semantic embeddings ride along in that pass when the model is installed:
+    // the helper already decoded the image, so running SigLIP on it costs a few
+    // milliseconds more rather than a second decode. Not installed is the
+    // normal case (it is a ~405 MB opt-in download), and then this is None and
+    // nothing else changes.
+    let app_data = db_path.parent().unwrap_or(db_path);
+    let clip = if crate::embed::installed(app_data) {
+        Some(crate::embed::model_dir(app_data))
+    } else {
+        None
+    };
     let mut analyzed = 0i64;
     if let Some(helper) = vision_helper.as_ref() {
         if helper.exists() && !superseded(generation, my_gen) {
-            analyzed = enrich_vision(rep, &mut conn, generation, my_gen, helper).unwrap_or(0);
+            // Catch up photos analysed before the model was installed first,
+            // so the pass below is the one that reports the run finished.
+            if let Some(model) = clip.as_deref() {
+                analyzed +=
+                    backfill_embeddings(rep, &mut conn, generation, my_gen, helper, model)
+                        .unwrap_or(0);
+            }
+            if !superseded(generation, my_gen) {
+                analyzed +=
+                    enrich_vision(rep, &mut conn, generation, my_gen, helper, clip.as_deref())
+                        .unwrap_or(0);
+            }
         }
     }
 
@@ -679,6 +702,7 @@ fn enrich_vision(
     generation: &Arc<AtomicU64>,
     my_gen: u64,
     helper: &Path,
+    clip: Option<&Path>,
 ) -> rusqlite::Result<i64> {
     let total: i64 = conn
         .query_row(
@@ -713,7 +737,7 @@ fn enrich_vision(
             break;
         }
         let paths: Vec<String> = batch.iter().map(|(_, p)| p.clone()).collect();
-        let results = crate::vision::run_batch(helper, &paths, accurate);
+        let results = crate::vision::run_batch(helper, &paths, accurate, clip);
 
         // The helper call above is the longest uninterruptible stretch of a run;
         // a Stop or folder switch during it means these results belong to a run
@@ -747,6 +771,11 @@ fn enrich_vision(
                     for f in &d.faces {
                         ins_face.execute(rusqlite::params![id, f.x, f.y, f.w, f.h, f.embedding])?;
                     }
+                    // Absent whenever the model isn't installed or couldn't
+                    // read this image; the rest of the row still lands.
+                    if let Some(v) = &d.embedding {
+                        crate::embed::store(&tx, *id, v)?;
+                    }
                 }
             }
         }
@@ -759,6 +788,74 @@ fn enrich_vision(
         return Ok(processed);
     }
     cluster_faces(conn)?;
+    rep.vision(total, total, true);
+    Ok(processed)
+}
+
+/// Embed images that were analysed before the model was installed.
+///
+/// Enabling semantic search shouldn't mean re-analysing a library that is
+/// already done, so this fills in the vectors and nothing else: labels, OCR and
+/// faces are left exactly as the earlier pass wrote them.
+///
+/// It walks ids ascending and remembers how far it got, rather than repeatedly
+/// asking which images still lack a vector. An image the encoder can't read
+/// would otherwise keep coming back and the loop would never end.
+///
+/// The helper redoes scenes/OCR/faces for each image and the results are
+/// discarded, because it has no embed-only mode; OCR is the bulk of that, so
+/// this asks for the fast one. A one-time cost after an opt-in download.
+fn backfill_embeddings(
+    rep: &Reporter,
+    conn: &mut rusqlite::Connection,
+    generation: &Arc<AtomicU64>,
+    my_gen: u64,
+    helper: &Path,
+    model: &Path,
+) -> rusqlite::Result<i64> {
+    const MISSING: &str = "FROM assets a WHERE a.kind='image' AND a.vision_done=1 \
+         AND NOT EXISTS (SELECT 1 FROM asset_embeddings e \
+         WHERE e.asset_id = a.id AND e.model = ?1 AND e.dim = ?2)";
+    let args = rusqlite::params![crate::embed::MODEL_ID, crate::embed::DIM as i64];
+    let total: i64 = conn
+        .query_row(&format!("SELECT COUNT(*) {MISSING}"), args, |r| r.get(0))
+        .unwrap_or(0);
+    if total == 0 {
+        return Ok(0);
+    }
+    let sql = format!("SELECT a.id, a.path {MISSING} AND a.id > ?3 ORDER BY a.id LIMIT 128");
+
+    let mut processed = 0i64;
+    let mut after = 0i64;
+    loop {
+        if superseded(generation, my_gen) {
+            return Ok(processed);
+        }
+        let batch: Vec<(i64, String)> = {
+            let mut stmt = conn.prepare(&sql)?;
+            let rows = stmt.query_map(
+                rusqlite::params![crate::embed::MODEL_ID, crate::embed::DIM as i64, after],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+            )?;
+            rows.filter_map(Result::ok).collect()
+        };
+        let Some((last, _)) = batch.last() else { break };
+        after = *last;
+        let paths: Vec<String> = batch.iter().map(|(_, p)| p.clone()).collect();
+        let results = crate::vision::run_batch(helper, &paths, false, Some(model));
+        if superseded(generation, my_gen) {
+            return Ok(processed);
+        }
+        let tx = db::write_tx(conn)?;
+        for (id, path) in &batch {
+            if let Some(v) = results.get(path).and_then(|d| d.embedding.as_ref()) {
+                crate::embed::store(&tx, *id, v)?;
+            }
+        }
+        tx.commit()?;
+        processed += batch.len() as i64;
+        rep.vision(processed.min(total), total, false);
+    }
     rep.vision(total, total, true);
     Ok(processed)
 }
