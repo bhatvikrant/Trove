@@ -222,7 +222,7 @@ function demoPlaces() {
     ci.count++;
   }
   return {
-    total: located.length,
+    total: assets.length,
     noLocation: assets.length - located.length,
     countries: [...countries.values()]
       .sort((a, b) => b.count - a.count)
@@ -231,7 +231,7 @@ function demoPlaces() {
 }
 
 const places = DEMO ? demoPlaces() : {
-  total: 214,
+  total: assets.length,
   noLocation: assets.length - 214,
   countries: [
     { country: "India", code: "IN", count: 150, cities: [
@@ -256,7 +256,7 @@ function summary() {
     recent: c((a) => a.captureTs > now - 30 * DAY),
     screenshots: c(isShot),
     pets: c(isPet),
-    located: places.total,
+    located: places.total - places.noLocation,
     deleted: deleted.length,
   };
 }

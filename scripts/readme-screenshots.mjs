@@ -98,17 +98,17 @@ try {
       if ((imgs.length && imgs.every((i) => i.complete && i.naturalWidth > 0)) || Date.now() - t0 > 8000) r();
       else setTimeout(poll, 100);
     })(); })`);
-  // The real window draws the traffic lights here (tauri.conf.json
-  // trafficLightPosition, centred on the 52px toolbar row); a browser doesn't.
+  // The real window draws the traffic lights here (14px buttons centred at
+  // x 25/48/71, y 20, as the running app reports them); a browser doesn't.
   const trafficLights = () =>
     js(`(() => {
       if (document.getElementById("tl")) return;
       const d = document.createElement("div");
       d.id = "tl";
-      d.style.cssText = "position:fixed;left:18px;top:20px;display:flex;gap:8px;z-index:2147483647;pointer-events:none";
+      d.style.cssText = "position:fixed;left:18px;top:13px;display:flex;gap:9px;z-index:2147483647;pointer-events:none";
       for (const [fill, edge] of [["#ff5f57", "#e2463f"], ["#febc2e", "#e1a116"], ["#28c840", "#12ac28"]]) {
         const c = document.createElement("span");
-        c.style.cssText = "width:12px;height:12px;border-radius:50%;background:" + fill + ";box-shadow:inset 0 0 0 0.5px " + edge;
+        c.style.cssText = "width:14px;height:14px;border-radius:50%;background:" + fill + ";box-shadow:inset 0 0 0 0.5px " + edge;
         d.appendChild(c);
       }
       document.body.appendChild(d);

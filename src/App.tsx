@@ -949,7 +949,9 @@ export default function App() {
       return count(assets.length);
     }
     if (view.id === "map" && places) {
-      return `${places.total.toLocaleString()} located${places.noLocation ? ` · ${places.noLocation.toLocaleString()} without location` : ""}`;
+      // `total` counts everything in the filter, located or not.
+      const located = places.total - places.noLocation;
+      return `${located.toLocaleString()} located${places.noLocation ? ` · ${places.noLocation.toLocaleString()} without location` : ""}`;
     }
     if (view.id === "deleted" && deleted) {
       return deletedSel.size ? `${deletedSel.size} of ${count(deleted.length)} selected` : count(deleted.length);

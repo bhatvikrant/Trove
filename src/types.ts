@@ -160,7 +160,7 @@ export interface PlaceCountry {
 }
 
 export interface Places {
-  total: number;
+  total: number; // everything in the filter, located or not
   noLocation: number;
   countries: PlaceCountry[];
 }
