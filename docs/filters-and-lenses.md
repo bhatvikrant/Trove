@@ -82,7 +82,45 @@ pins sized by count, and a hover tooltip. Fully offline, no external requests.
 
 ## Search
 
-Search (`search_assets`) matches the query against **file names and OCR text**
-(`assets.ocr`, populated by the [Vision pass](analysis.md)), constrained to the active
-filter — so a word from a screenshot or document finds the photo, within whatever date
-range and facets you've set.
+The search box takes a sentence. *"show me all the photos that I have in front of the
+Atlassian logo in Bangalore"* finds those photos, because `search_assets` reads the query
+as three different things and sends each to the part of the index that can answer it.
+
+**1. Planning (`query.rs`).** The sentence is split into constraints and a phrase:
+
+| In the query | Becomes | Answered by |
+| --- | --- | --- |
+| "in Bangalore", "from India" | `place_city` / `place_country` | SQL |
+| "with Asha" | a face cluster's name | SQL |
+| "last summer", "December 2023", "since 2019", "last 3 days" | a capture-date range | SQL |
+| "shot on my iPhone" | `camera` | SQL |
+| "videos", "screenshots", "favourites" | kind / collection / `favorite` | SQL |
+| `"ORDER 4821"` (quoted) | a literal match on the name and OCR text | SQL |
+| "in front of the Atlassian logo" | the phrase | FTS + SigLIP |
+| "show me all the photos that I have" | nothing | — |
+
+A word only becomes a place or a person because **this library has one by that name** —
+the vocabulary is read from the index on every search, never from a built-in gazetteer.
+An unrecognised word stays in the phrase, where full-text search still matches it against
+the indexed `place` column, so a misread costs a filter rather than the result.
+
+**2. Matching.** The constraints become `WHERE` clauses, ANDed with whatever filter the UI
+already had. The phrase goes to two rankings:
+
+- **Full-text** over file names, OCR text, scene labels, people, places and cameras
+  (`fts.rs`, FTS5 + BM25). Tried first requiring every word, then accepting any one of
+  them: no photo contains "front", "Atlassian" *and* "logo", but the one with "Atlassian"
+  on the wall is the answer. Function words are dropped either way. A substring `LIKE`
+  pass catches fragments FTS5 can't tokenize ("48" inside `IMG_4821`).
+- **Semantic**, when the [SigLIP model](analysis.md) is installed: the phrase is encoded
+  and compared against every photo's embedding — *inside* the constrained set, not before
+  it, since the globally nearest photos may all be in the wrong city.
+
+The two lists are fused by reciprocal rank (`RRF_K = 60`, text weighted `1.0` to
+semantic's `0.5`), so a semantic-only hit fills in and promotes rather than displacing a
+text match. A query that was nothing but constraints ("videos in Goa last summer") skips
+ranking entirely and lists everything in scope, newest first.
+
+**3. Showing the reading.** `search_assets` returns what it understood alongside the hits,
+and the UI shows it as a row of chips under the toolbar (`QueryReading.tsx`). A grid that
+has been cut to one city has to say what cut it.

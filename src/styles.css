@@ -1037,6 +1037,64 @@ html:not(.tauri) .sb {
   text-decoration: underline;
 }
 
+/* ---------- What the search box made of a sentence ----------
+   Read-only, and deliberately quieter than .fc-chip: a filter chip is a
+   control the user set and can remove, these are a read-out of their own
+   words. Neutral surface, meaning carried by the icon. */
+.query-reading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  background: var(--content-bg);
+  border-bottom: var(--hairline) solid var(--separator);
+  font-size: 12px;
+  color: var(--text-dim);
+  animation: qr-in 120ms var(--ease-out) both;
+}
+/* --text-dim, not --text-faint: these are the user's own words read back, and
+   #8a8a8e on white is ~3.1:1, under the 4.5:1 floor for text this size. */
+.qr-label {
+  color: var(--text-dim);
+}
+.qr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  /* 2px tighter on the icon side: optically even against the label. */
+  padding: 0 9px 0 7px;
+  border-radius: 20px;
+  background: var(--control-bg);
+  color: var(--text);
+  white-space: nowrap;
+}
+.qr-chip svg {
+  flex: none;
+  color: var(--text-dim);
+}
+.qr-chip[data-kind="favourite"] svg {
+  color: var(--heart);
+}
+.qr-phrase {
+  /* What was searched for is the one thing in this row that must not be
+     abbreviated: at a narrow width it wraps onto its own line rather than
+     ellipsising away the end of the user's own words. */
+  min-width: 0;
+  color: var(--text-dim);
+}
+@keyframes qr-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .query-reading {
+    animation: none;
+  }
+}
+
 /* ---------- People ---------- */
 .face-thumb {
   position: relative;
@@ -2765,10 +2823,13 @@ body.dragging-face * {
   pointer-events: none;
 }
 .tile-caption {
+  /* 4px of padding over exactly two 16px lines: a third line is cut off
+     cleanly at the box edge instead of showing as a sliver when the clamp
+     doesn't take (a snippet is marked-up spans, not a single text node). */
   height: 36px;
   padding: 4px 4px 0;
   font-size: 11px;
-  line-height: 1.3;
+  line-height: 16px;
   color: var(--text-dim);
   overflow: hidden;
   display: -webkit-box;
@@ -2777,6 +2838,12 @@ body.dragging-face * {
   word-break: break-word;
 }
 .tile-caption-name {
+  /* A file name has no break opportunities, so the clamp above would split it
+     mid-character ("IMG_1258.jp / g"). One line, ellipsised, reads as a name. */
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-faint);
 }
 

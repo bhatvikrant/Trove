@@ -7,6 +7,7 @@ mod indexer;
 mod library;
 mod metadata;
 mod places;
+mod query;
 mod embed;
 mod sidecar;
 mod thumbs;
@@ -748,28 +749,93 @@ fn rrf(position: usize, weight: f32) -> f32 {
     weight / (RRF_K + position as f32 + 1.0)
 }
 
+/// Everything the search must be true of: the filter the UI already had, plus
+/// whatever the planner read out of the query itself. ANDed, and rebuilt per
+/// query because a bound value is a boxed `ToSql`, not something to clone.
+fn constraints(filter: &Option<Filter>, plan: Option<&query::Plan>) -> (Vec<String>, Vec<Bind>) {
+    let (mut conds, mut binds) = filter_conditions(filter);
+    if let Some(p) = plan {
+        p.conditions(&mut conds, &mut binds);
+    }
+    (conds, binds)
+}
+
+/// The assets the constraints leave standing, for ranking to happen inside.
+/// None when there are no constraints, which is the common case and saves
+/// materialising every id in the library.
+fn candidate_ids(
+    conn: &Connection,
+    filter: &Option<Filter>,
+    plan: Option<&query::Plan>,
+) -> Option<std::collections::HashSet<i64>> {
+    let (conds, binds) = constraints(filter, plan);
+    if conds.is_empty() {
+        return None;
+    }
+    let sql = format!("SELECT id FROM assets{}", where_clause(&conds));
+    let refs: Vec<&dyn rusqlite::types::ToSql> = binds.iter().map(|b| b.as_ref()).collect();
+    let mut stmt = conn.prepare(&sql).ok()?;
+    let rows = stmt.query_map(refs.as_slice(), |r| r.get::<_, i64>(0)).ok()?;
+    Some(rows.flatten().collect())
+}
+
+/// Just the constraints, newest first — for a query that was nothing but them
+/// ("videos in Goa last summer"). There is nothing to rank: every one of these
+/// is equally an answer, so they're ordered the way the grid orders everything
+/// else.
+fn listing(
+    conn: &Connection,
+    filter: &Option<Filter>,
+    plan: Option<&query::Plan>,
+    limit: i64,
+) -> Result<Vec<SearchHit>, String> {
+    let (conds, mut binds) = constraints(filter, plan);
+    let sql = format!(
+        "SELECT {ASSET_COLS}, NULL FROM assets{} ORDER BY capture_ts DESC, name COLLATE NOCASE DESC LIMIT ?",
+        where_clause(&conds)
+    );
+    binds.push(Box::new(limit));
+    run_query(conn, &sql, &binds, map_search_hit)
+}
+
 /// Full-text hits, best first. Empty when nothing matches a whole token.
+///
+/// Tried twice: first requiring every word, then accepting any one of them.
+/// Requiring every word is right for a couple of keywords and hopeless for a
+/// phrase — no photo has "front", "Atlassian" and "logo" all in its indexed
+/// text — so when the strict form finds nothing, rank by how many words matched
+/// instead of giving up.
 fn fts_hits(
     conn: &Connection,
     query: &str,
     filter: &Option<Filter>,
+    plan: Option<&query::Plan>,
     limit: i64,
 ) -> Result<Vec<SearchHit>, String> {
-    let Some(expr) = fts::match_query(query) else {
-        return Ok(Vec::new());
+    let run = |expr: String| -> Result<Vec<SearchHit>, String> {
+        let (conds, mut binds) = constraints(filter, plan);
+        let sql = format!(
+            "{} SELECT {ASSET_COLS}, m.snip
+             FROM assets JOIN m ON m.fts_id = assets.id{}
+             ORDER BY m.rank, capture_ts DESC
+             LIMIT ?",
+            fts::ranked_cte(),
+            where_clause(&conds)
+        );
+        binds.insert(0, Box::new(expr));
+        binds.push(Box::new(limit));
+        run_query(conn, &sql, &binds, map_search_hit)
     };
-    let (conds, mut binds) = filter_conditions(filter);
-    let sql = format!(
-        "{} SELECT {ASSET_COLS}, m.snip
-         FROM assets JOIN m ON m.fts_id = assets.id{}
-         ORDER BY m.rank, capture_ts DESC
-         LIMIT ?",
-        fts::ranked_cte(),
-        where_clause(&conds)
-    );
-    binds.insert(0, Box::new(expr));
-    binds.push(Box::new(limit));
-    run_query(conn, &sql, &binds, map_search_hit)
+    if let Some(expr) = fts::match_query(query) {
+        let strict = run(expr)?;
+        if !strict.is_empty() {
+            return Ok(strict);
+        }
+    }
+    match fts::match_any(query) {
+        Some(expr) => run(expr),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// Substring hits — the search this used to do.
@@ -780,9 +846,10 @@ fn like_hits(
     conn: &Connection,
     query: &str,
     filter: &Option<Filter>,
+    plan: Option<&query::Plan>,
     limit: i64,
 ) -> Result<Vec<SearchHit>, String> {
-    let (mut conds, mut binds) = filter_conditions(filter);
+    let (mut conds, mut binds) = constraints(filter, plan);
     let like = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
     conds.insert(
         0,
@@ -804,11 +871,12 @@ fn assets_in_order(
     conn: &Connection,
     ids: &[i64],
     filter: &Option<Filter>,
+    plan: Option<&query::Plan>,
 ) -> Result<Vec<SearchHit>, String> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let (mut conds, mut binds) = filter_conditions(filter);
+    let (mut conds, mut binds) = constraints(filter, plan);
     let places = std::iter::repeat_n("?", ids.len()).collect::<Vec<_>>().join(",");
     conds.insert(0, format!("id IN ({places})"));
     for (i, id) in ids.iter().enumerate() {
@@ -825,22 +893,82 @@ fn assets_in_order(
     Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
 }
 
-/// Search the index: file names, OCR text, scene labels, people, places and
-/// cameras, plus — when the model is installed — what the photos actually look
-/// like, with the two rankings fused.
+/// A search, and what the query was taken to mean.
+///
+/// The interpretation is part of the answer, not a detail: a query that was
+/// read as "Bangalore, photos" has quietly excluded most of the library, and
+/// the only honest way to show a filtered grid is to say what filtered it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchResult {
+    hits: Vec<SearchHit>,
+    /// Constraints read out of the query, in reading order.
+    understood: Vec<query::Chip>,
+    /// The part of the query that was matched against the photos themselves.
+    phrase: Option<String>,
+    /// Whether the look-of-the-photo half ran. False when the model isn't
+    /// installed, so the UI can say the search was text-only.
+    semantic: bool,
+}
+
+/// Search the index in natural language: the sentence is split into constraints
+/// the index can answer exactly (place, person, date, camera, kind) and a
+/// phrase describing the photo, which goes to full-text search and — when the
+/// model is installed — to SigLIP, with the two rankings fused.
 #[tauri::command]
 async fn search_assets(
     query: String,
     filter: Option<Filter>,
     limit: i64,
     state: State<'_, AppState>,
-) -> Result<Vec<SearchHit>, String> {
-    // Encode the query before touching the database. The encoder runs a Core ML
-    // graph in another process, and no other command should be waiting on the
-    // database lock while it does. A single character or two is not a query
-    // anyone means visually, only a prefix they're still typing.
-    let vector = if query.trim().chars().count() >= 3 {
-        text_encoder(&state).and_then(|e| e.encode(query.trim()))
+) -> Result<SearchResult, String> {
+    let raw = query.trim().to_string();
+    if raw.is_empty() {
+        return Ok(SearchResult {
+            hits: Vec::new(),
+            understood: Vec::new(),
+            phrase: None,
+            semantic: false,
+        });
+    }
+
+    // Plan, and answer a constraints-only query, under one lock; then let it go
+    // before the encoder, which runs a Core ML graph in another process and
+    // must not be waited on with the database held.
+    let (plan, listed) = {
+        let conn = state.db.lock().unwrap();
+        let vocab = query::Vocab::load(&conn);
+        let plan = query::plan(&raw, &vocab, Local::now());
+        let listed = if plan.phrase.is_empty() && plan.is_filtered() {
+            Some(listing(&conn, &filter, Some(&plan), limit)?)
+        } else {
+            None
+        };
+        (plan, listed)
+    };
+
+    if let Some(hits) = listed {
+        if !hits.is_empty() {
+            return Ok(SearchResult {
+                hits,
+                understood: plan.chips,
+                phrase: None,
+                semantic: false,
+            });
+        }
+    }
+
+    // Either the sentence left a phrase to match, or the plan came to nothing
+    // and the words themselves are all there is to go on. In the second case
+    // the plan's constraints are dropped too: they just selected an empty set,
+    // so searching inside them would also find nothing.
+    let planned = !plan.phrase.is_empty();
+    let phrase = if planned { plan.phrase.clone() } else { raw.clone() };
+    let plan_sql = planned.then_some(&plan);
+
+    // A character or two is a prefix someone is still typing, not a description.
+    let vector = if phrase.chars().count() >= 3 {
+        text_encoder(&state).and_then(|e| e.encode(&phrase))
     } else {
         None
     };
@@ -848,12 +976,19 @@ async fn search_assets(
     let conn = state.db.lock().unwrap();
 
     // Text first, so the behaviour without a model is exactly what it was.
-    let mut text = fts_hits(&conn, &query, &filter, limit)?;
+    let mut text = fts_hits(&conn, &phrase, &filter, plan_sql, limit)?;
     if text.is_empty() {
-        text = like_hits(&conn, &query, &filter, limit)?;
+        text = like_hits(&conn, &phrase, &filter, plan_sql, limit)?;
     }
 
-    let Some(v) = vector else { return Ok(text) };
+    let result = |hits: Vec<SearchHit>, semantic: bool| SearchResult {
+        hits,
+        understood: plan.chips.clone(),
+        phrase: Some(phrase.clone()),
+        semantic,
+    };
+
+    let Some(v) = vector else { return Ok(result(text, false)) };
 
     // Ask for more than we'll show: the fusion can promote something from deep
     // in this list, and a hit the filter excludes shouldn't cost us a slot.
@@ -862,9 +997,10 @@ async fn search_assets(
         &v,
         embed::MATCH_FLOOR,
         (limit as usize).saturating_mul(2).max(32),
+        candidate_ids(&conn, &filter, plan_sql).as_ref(),
     );
     if sem.is_empty() {
-        return Ok(text);
+        return Ok(result(text, true));
     }
 
     // Fuse by rank, never by score: BM25 is an unbounded negative number and a
@@ -886,7 +1022,7 @@ async fn search_assets(
     // Text hits keep their relative order on a tie, because this starts from
     // their list and the sort below is stable.
     let mut all = text;
-    all.extend(assets_in_order(&conn, &extra, &filter)?);
+    all.extend(assets_in_order(&conn, &extra, &filter, plan_sql)?);
     all.sort_by(|a, b| {
         let (x, y) = (
             score.get(&a.asset.id).copied().unwrap_or(0.0),
@@ -895,7 +1031,7 @@ async fn search_assets(
         y.total_cmp(&x)
     });
     all.truncate(limit.max(0) as usize);
-    Ok(all)
+    Ok(result(all, true))
 }
 
 /// What the UI needs to explain the state of semantic search: whether the model
@@ -2292,6 +2428,109 @@ fn main() {
 mod tests {
     use super::*;
     use std::time::UNIX_EPOCH;
+
+    /// A small library with places, a face and some recognised text, to check
+    /// that a planned query reaches SQL as the constraints it was read as.
+    fn seeded_library(tag: &str) -> Connection {
+        let dir = std::env::temp_dir().join(format!("trove_search_{}_{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut conn = db::open(&dir.join("index.sqlite")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO assets(id,path,name,ext,kind,size,mtime,capture_ts,year,month,day,
+                                ocr,place_city,place_country,camera)
+             VALUES
+               (1,'/m/a.jpg','a.jpg','jpg','image',1,1,1700000000,2023,11,14,
+                'ATLASSIAN','Bangalore','India','Apple iPhone 15 Pro'),
+               (2,'/m/b.jpg','b.jpg','jpg','image',1,1,1700000100,2023,11,14,
+                NULL,'Bangalore','India',NULL),
+               (3,'/m/c.jpg','c.jpg','jpg','image',1,1,1700000200,2023,11,14,
+                'ATLASSIAN','Mumbai','India',NULL),
+               (4,'/m/d.mov','d.mov','mov','video',1,1,1700000300,2023,11,14,
+                NULL,'Bangalore','India',NULL);
+             INSERT INTO people(cluster_id,name) VALUES (1,'Asha Rao');
+             INSERT INTO faces(id,asset_id,x,y,w,h,cluster_id) VALUES (1,2,0.1,0.1,0.2,0.2,1);",
+        )
+        .unwrap();
+        fts::rebuild(&mut conn).unwrap();
+        conn
+    }
+
+    fn names(hits: &[SearchHit]) -> Vec<&str> {
+        hits.iter().map(|h| h.asset.name.as_str()).collect()
+    }
+
+    /// The query this feature exists for, as far as it goes without the model:
+    /// "in Bangalore" must filter, and "the Atlassian logo" must rank.
+    #[test]
+    fn a_place_in_the_sentence_filters_the_search() {
+        let conn = seeded_library("place");
+        let vocab = query::Vocab::load(&conn);
+        let plan = query::plan(
+            "show me all the photos that I have in front of the Atlassian logo in Bangalore",
+            &vocab,
+            Local::now(),
+        );
+        assert_eq!(plan.phrase, "in front of the Atlassian logo");
+
+        let hits = fts_hits(&conn, &plan.phrase, &None, Some(&plan), 50).unwrap();
+        // c.jpg says Atlassian too, but it is in Mumbai; d.mov is in Bangalore
+        // but it is a video, and the sentence asked for photos.
+        assert_eq!(names(&hits), ["a.jpg"]);
+    }
+
+    /// A query that is nothing but constraints is a browse, and every photo in
+    /// scope is an answer.
+    #[test]
+    fn a_constraints_only_query_lists_everything_in_scope() {
+        let conn = seeded_library("listing");
+        let vocab = query::Vocab::load(&conn);
+        let plan = query::plan("videos in Bangalore", &vocab, Local::now());
+        assert!(plan.phrase.is_empty());
+        assert_eq!(names(&listing(&conn, &None, Some(&plan), 50).unwrap()), ["d.mov"]);
+
+        let plan = query::plan("photos with Asha in Bangalore", &vocab, Local::now());
+        assert_eq!(names(&listing(&conn, &None, Some(&plan), 50).unwrap()), ["b.jpg"]);
+    }
+
+    /// Semantic ranking has to happen inside the constraints, so the set it
+    /// ranks over is the set the constraints left.
+    #[test]
+    fn the_candidate_set_is_the_constrained_set() {
+        let conn = seeded_library("candidates");
+        let vocab = query::Vocab::load(&conn);
+        let plan = query::plan("a logo in Bangalore", &vocab, Local::now());
+        let mut ids: Vec<i64> = candidate_ids(&conn, &None, Some(&plan))
+            .expect("constraints present")
+            .into_iter()
+            .collect();
+        ids.sort();
+        assert_eq!(ids, [1, 2, 4]);
+
+        // No constraints at all: no set to build, so the whole library ranks.
+        let plain = query::plan("a logo", &vocab, Local::now());
+        assert!(candidate_ids(&conn, &None, Some(&plain)).is_none());
+    }
+
+    /// The filter the UI already had still applies on top of the sentence.
+    #[test]
+    fn the_active_filter_still_narrows_a_planned_query() {
+        let conn = seeded_library("filter");
+        let vocab = query::Vocab::load(&conn);
+        let plan = query::plan("photos in Bangalore", &vocab, Local::now());
+        let filter = Some(Filter {
+            start: None,
+            end: None,
+            kinds: None,
+            favorite: Some(true),
+            cameras: None,
+            formats: None,
+            orientation: None,
+            scenes: None,
+            collection: None,
+        });
+        assert!(listing(&conn, &filter, Some(&plan), 50).unwrap().is_empty());
+    }
 
     #[test]
     fn slideshow_conditions_stack() {

@@ -80,6 +80,7 @@ results stream in while indexing continues.
 | `metadata.rs` | File-type classification + capture-date extraction (EXIF, MP4/MOV atoms) | [indexing.md](indexing.md) |
 | `vision.rs` | Spawns & talks to the Swift Vision helper (batch protocol) | [analysis.md](analysis.md) |
 | `places.rs` | Offline reverse-geocoding of GPS coordinates | [filters-and-lenses.md](filters-and-lenses.md) |
+| `query.rs` | Reads a natural-language query into constraints + a phrase | [filters-and-lenses.md](filters-and-lenses.md#search) |
 | `thumbs.rs` | Thumbnail / preview / face-crop generation + on-disk cache | [thumbnails.md](thumbnails.md) |
 | `sidecar.rs` | The portable `.trove` folder (curation + analysis cache) | [portable-data.md](portable-data.md) |
 
@@ -92,7 +93,7 @@ All commands are registered in `main.rs`'s `invoke_handler!` and wrapped in `src
 | `set_root` / `rescan` | Open a folder (starts indexing) / re-scan the current one |
 | `get_date_tree` | Aggregated year→month→day→kind counts (honors the active filter) |
 | `list_assets` | Assets for a given day/kind (or the whole filter) |
-| `search_assets` | Name **or** OCR-text search across the index |
+| `search_assets` | Natural-language search: constraints (place, person, date, camera, kind) + full-text and semantic ranking, with what it understood |
 | `get_thumb` / `get_preview` / `get_face_thumb` | On-demand cached JPEG (returns a `data:`/asset URL) |
 | `rename_asset` / `reveal_in_finder` | File operations |
 | `list_library` / `get_library_summary` | The grid for any collection; the sidebar's counts |

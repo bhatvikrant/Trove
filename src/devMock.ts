@@ -269,6 +269,128 @@ const recents = [
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Args = any;
+/**
+ * A rough stand-in for the Rust query planner (src-tauri/src/query.rs), so the
+ * chips under the toolbar can be seen and QA'd in a browser. Same idea: the
+ * vocabulary is this library's own cities and people, nothing is built in.
+ */
+function planQuery(raw: string) {
+  const FILLER = new Set(["show", "me", "my", "all", "the", "a", "an", "that", "i", "have", "of", "find", "with", "to", "for", "any", "please", "get", "there", "are", "is", "was", "shot", "taken"]);
+  const PREPS = new Set(["in", "at", "near", "from", "on", "around", "during"]);
+  const cities = places.countries.flatMap((c) => c.cities.map((x) => x.city));
+  const countries = places.countries.map((c) => c.country);
+  const names = people.map((p) => p.name).filter((n): n is string => !!n);
+  const toks = raw.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}']/gu, "")).filter(Boolean);
+  const used = new Array(toks.length).fill(false);
+  const low = toks.map((t) => t.toLowerCase());
+
+  const take = (vocab: string[], maxWords: number): string[] => {
+    const out: string[] = [];
+    for (let i = 0; i < toks.length; i++) {
+      for (let n = Math.min(maxWords, toks.length - i); n >= 1; n--) {
+        if (used.slice(i, i + n).some(Boolean)) continue;
+        const joined = low.slice(i, i + n).join(" ");
+        if (n === 1 && FILLER.has(joined)) continue;
+        const hit = vocab.find((v) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() === joined);
+        if (hit) {
+          for (let k = i; k < i + n; k++) used[k] = true;
+          if (i > 0 && !used[i - 1] && PREPS.has(low[i - 1])) used[i - 1] = true;
+          if (!out.includes(hit)) out.push(hit);
+          break;
+        }
+      }
+    }
+    return out;
+  };
+
+  const understood: { kind: string; label: string }[] = [];
+  const preds: ((a: Asset) => boolean)[] = [];
+
+  // Dates: a year, "last N days", or a month name — enough to see the chip.
+  const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  for (let i = 0; i < toks.length && !understood.some((u) => u.kind === "date"); i++) {
+    const y = /^(19|20)\d\d$/.test(low[i]) ? Number(low[i]) : null;
+    const m = MONTHS.indexOf(low[i]);
+    const nDays = (low[i] === "last" || low[i] === "past") && /^\d+$/.test(low[i + 1] ?? "") && (low[i + 2] ?? "").startsWith("day") ? Number(low[i + 1]) : null;
+    if (y) {
+      const from = Date.UTC(y, 0, 1) / 1000, to = Date.UTC(y + 1, 0, 1) / 1000;
+      preds.push((a) => a.captureTs >= from && a.captureTs < to);
+      understood.push({ kind: "date", label: String(y) });
+      used[i] = true;
+    } else if (m >= 0) {
+      const d = new Date();
+      const year = m <= d.getMonth() ? d.getFullYear() : d.getFullYear() - 1;
+      const from = Date.UTC(year, m, 1) / 1000, to = Date.UTC(year, m + 1, 1) / 1000;
+      preds.push((a) => a.captureTs >= from && a.captureTs < to);
+      understood.push({ kind: "date", label: `${MONTHS[m][0].toUpperCase()}${MONTHS[m].slice(1)} ${year}` });
+      used[i] = true;
+    } else if (nDays) {
+      const from = now - nDays * DAY;
+      preds.push((a) => a.captureTs >= from);
+      understood.push({ kind: "date", label: `Last ${nDays} days` });
+      used[i] = used[i + 1] = used[i + 2] = true;
+    }
+    if (understood.some((u) => u.kind === "date") && i > 0 && !used[i - 1] && PREPS.has(low[i - 1])) used[i - 1] = true;
+  }
+
+  const cityOf = (a: Asset): string | null =>
+    DEMO ? (DEMO_PHOTOS[(demoRow.get(a.id) ?? 1) - 1]?.[6] ?? null) : null;
+  const countryOf = (a: Asset): string | null =>
+    DEMO ? (DEMO_PHOTOS[(demoRow.get(a.id) ?? 1) - 1]?.[7] ?? null) : null;
+
+  for (const city of take(cities, 4)) {
+    understood.push({ kind: "place", label: city });
+    // Generated library: no per-asset places, so stand in with the same rule
+    // list_place_assets uses.
+    preds.push((a) => (DEMO ? cityOf(a) === city : a.id % 3 === 0));
+  }
+  for (const country of take(countries, 4)) {
+    understood.push({ kind: "place", label: country });
+    preds.push((a) => (DEMO ? countryOf(a) === country : a.id % 2 === 0));
+  }
+  for (const name of take(names, 3)) {
+    const cluster = people.find((p) => p.name === name)!.clusterId;
+    understood.push({ kind: "person", label: name });
+    preds.push((a) => a.id % 5 === cluster % 5 && a.kind === "image");
+  }
+
+  const KINDS: Record<string, Kind> = {
+    photo: "image", photos: "image", picture: "image", pictures: "image", pic: "image", pics: "image", image: "image", images: "image",
+    video: "video", videos: "video", movie: "video", movies: "video", clip: "video", clips: "video",
+    pdf: "pdf", pdfs: "pdf", audio: "audio",
+  };
+  const LABEL: Record<Kind, string> = { image: "Photos", video: "Videos", audio: "Audio", pdf: "PDFs", other: "Files" };
+  for (let i = 0; i < toks.length; i++) {
+    if (used[i]) continue;
+    if (["screenshot", "screenshots"].includes(low[i])) {
+      understood.push({ kind: "media", label: "Screenshots" });
+      preds.push(isShot);
+      used[i] = true;
+    } else if (["favourite", "favourites", "favorite", "favorites", "starred"].includes(low[i])) {
+      understood.push({ kind: "favourite", label: "Favourites" });
+      preds.push((a) => a.favorite);
+      used[i] = true;
+    } else if (KINDS[low[i]]) {
+      const kind = KINDS[low[i]];
+      if (!understood.some((u) => u.kind === "media" && u.label === LABEL[kind])) {
+        understood.push({ kind: "media", label: LABEL[kind] });
+        preds.push((a) => a.kind === kind);
+      }
+      used[i] = true;
+    }
+  }
+
+  let words = toks.filter((_, i) => !used[i]);
+  while (words.length && FILLER.has(words[0].toLowerCase())) words.shift();
+  while (words.length && FILLER.has(words[words.length - 1].toLowerCase())) words.pop();
+
+  return {
+    phrase: words.join(" "),
+    understood,
+    keep: (a: Asset) => preds.every((p) => p(a)),
+  };
+}
+
 const handlers: Record<string, (a: Args) => unknown> = {
   get_recent_folders: () => recents,
   remove_recent: () => null,
@@ -326,12 +448,21 @@ const handlers: Record<string, (a: Args) => unknown> = {
     { key: "pets:cats", label: "Cats", count: live().filter((a) => isPet(a) && a.id % 2 === 0).length, path: live().find((a) => isPet(a) && a.id % 2 === 0)!.path },
     { key: "pets:dogs", label: "Dogs", count: live().filter((a) => isPet(a) && a.id % 2 === 1).length, path: live().find((a) => isPet(a) && a.id % 2 === 1)!.path },
   ],
-  search_assets: ({ query }) =>
-    live()
-      .filter((a) => a.kind === "image")
-      .filter((_, k) => k % (3 + (String(query).length % 4)) === 0)
-      .slice(0, 80)
-      .map((a, k) => ({ ...a, snippet: k % 4 === 0 ? `…the \u0001${query}\u0002 sign by the road…` : null })),
+  search_assets: ({ query }) => {
+    const plan = planQuery(String(query));
+    const hits = live()
+      .filter(plan.keep)
+      .filter((_, k) => (plan.phrase ? k % (3 + (plan.phrase.length % 4)) === 0 : true))
+      .slice(0, 120)
+      .map((a, k) => ({
+        ...a,
+        snippet:
+          plan.phrase && k % 4 === 0
+            ? `…the \u0001${plan.phrase}\u0002 sign by the road…`
+            : null,
+      }));
+    return { hits, understood: plan.understood, phrase: plan.phrase || null, semantic: true };
+  },
   get_thumb: ({ path, size }) => {
     const a = byPath.get(path);
     if (a && a.kind !== "image" && a.kind !== "video") return null;

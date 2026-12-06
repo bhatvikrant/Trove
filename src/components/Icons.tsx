@@ -42,6 +42,7 @@ export type IconName =
   | "pause"
   | "fullscreen"
   | "person"
+  | "camera"
   | "desktop"
   | "drive"
   | "download"
@@ -212,6 +213,12 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <circle cx="12" cy="8.5" r="3.5" />
       <path d="M5 19.5c.8-3.4 3.7-5.5 7-5.5s6.2 2.1 7 5.5" />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M4.5 8.5h2.2l1.1-2h8.4l1.1 2h2.2a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z" />
+      <circle cx="12" cy="13" r="3.2" />
     </>
   ),
   desktop: (

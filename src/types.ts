@@ -24,6 +24,26 @@ export interface SearchHit extends Asset {
   snippet: string | null;
 }
 
+/** One constraint the backend read out of a natural-language query. */
+export interface QueryChip {
+  kind: "date" | "place" | "person" | "camera" | "media" | "favourite" | "text";
+  label: string;
+}
+
+/**
+ * A search, and what the query was understood to mean. `understood` is shown
+ * to the user: a query read as "Bangalore, Photos" has excluded most of the
+ * library, and a filtered grid has to say what filtered it.
+ */
+export interface SearchResult {
+  hits: SearchHit[];
+  understood: QueryChip[];
+  /** The part of the query matched against the photos themselves. */
+  phrase: string | null;
+  /** False when the semantic model isn't installed, so this was text-only. */
+  semantic: boolean;
+}
+
 export type Orientation = "portrait" | "landscape" | "square";
 
 /** A combinable set of constraints applied across every browse query. */
