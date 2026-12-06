@@ -74,12 +74,13 @@ function Card({
 }) {
   const [ref, seen] = useNearView<HTMLButtonElement>();
   const title = g.month ? `${MONTHS[g.month - 1]} ${g.year}` : String(g.year);
+  const count = `${g.count.toLocaleString()} ${g.count === 1 ? "item" : "items"}`;
   return (
     <button
       ref={ref}
       className={`moment${big ? " year" : ""}`}
       onClick={() => onPick(g)}
-      aria-label={`${title}, ${g.count.toLocaleString()} items`}
+      aria-label={`${title}, ${count}`}
     >
       <span className="moment-media">
         {seen && <AssetThumb path={g.cover.path} kind={g.cover.kind} size={512} />}
@@ -95,7 +96,7 @@ function Card({
       </span>
       <span className="moment-text">
         <span className="moment-title">{title}</span>
-        <span className="moment-count">{g.count.toLocaleString()} items</span>
+        <span className="moment-count">{count}</span>
       </span>
     </button>
   );

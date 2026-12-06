@@ -3,8 +3,11 @@
 The demo library in the README screenshots uses photos from Wikimedia Commons, all
 released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public
 domain dedication). Attribution isn't required, but here's who took them. The two short
-video clips are still frames from these photos, and the audio clip and PDF were generated
-for the demo.
+video clips are still frames from these photos.
+
+To regenerate the screenshots, run `node scripts/readme-screenshots.mjs`. It fetches these
+photos (in this order), builds the app against a mock library of them, and captures the
+light and dark shots in headless Chrome.
 
 | Photo | Author |
 | --- | --- |

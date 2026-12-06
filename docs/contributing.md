@@ -85,6 +85,11 @@ The UI degrades gracefully without the Rust backend (IPC calls reject and are ca
 for pure layout/styling work you can run `npm run dev` and open the Vite URL in a normal
 browser to iterate quickly — then verify in `npm run app`.
 
+For a populated library without the backend, build with `VITE_MOCK=1` (`src/devMock.ts`
+stands in for the Rust core with 640 generated items). `VITE_MOCK=demo` uses the README
+demo photos instead; `node scripts/readme-screenshots.mjs` builds that and retakes the
+README screenshots.
+
 ## Conventions
 
 - **Comments explain _why_,** not _what_. Match the density and voice of the surrounding

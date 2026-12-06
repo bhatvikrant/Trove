@@ -47,13 +47,13 @@ originals are never copied or modified; Trove only reads them and stores small d
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/date-dark.jpg" />
-    <img src="docs/screenshots/date-light.jpg" width="860" alt="Trove's date tree with a photo open in the preview pane" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-dark.jpg" />
+    <img src="docs/screenshots/library-light.jpg" width="860" alt="Trove's library in Years view: a sidebar of collections beside a grid of year cards, each with a cover photo" />
   </picture>
   <br /><br />
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/places-dark.jpg" />
-    <img src="docs/screenshots/places-light.jpg" width="860" alt="Trove's Places lens: photos grouped by country and city on an offline world map" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/map-dark.jpg" />
+    <img src="docs/screenshots/map-light.jpg" width="860" alt="Trove's Map: pins for every geotagged photo on an offline world map" />
   </picture>
   <br />
   <sub>Trove follows your Mac's light or dark appearance. Demo photos are CC0 from Wikimedia Commons (<a href="docs/screenshots/CREDITS.md">credits</a>).</sub>

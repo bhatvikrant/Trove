@@ -14,7 +14,7 @@ const mount = () =>
     </React.StrictMode>
   );
 
-// Browser QA only: `VITE_MOCK=1 npm run build` swaps the Rust core for
+// Browser QA only: `VITE_MOCK=1` (or `=demo`, for README screenshots) swaps the Rust core for
 // synthetic data. The branch is compiled out of every normal build.
-if (import.meta.env.VITE_MOCK === "1") import("./devMock").then(mount);
+if (import.meta.env.VITE_MOCK) import("./devMock").then(mount);
 else mount();

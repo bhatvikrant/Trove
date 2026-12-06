@@ -3,12 +3,17 @@
  * Loaded only when the app is built with VITE_MOCK=1 (see main.tsx), so it is
  * dead code in every real build. All data is synthetic: generated pictures,
  * made-up names, no files read.
+ *
+ * `VITE_MOCK=demo` swaps the generated library for the README demo library:
+ * real CC0 photos (docs/screenshots/CREDITS.md), served from `demo/NN.jpg` in
+ * the build folder. See docs/contributing.md for how the screenshots are made.
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type { Asset, AssetFilter, DeletedItem, Kind } from "./types";
 
-const ROOT = "/Users/demo/Pictures/Family";
+const DEMO = import.meta.env.VITE_MOCK === "demo";
+const ROOT = DEMO ? "/Users/demo/Pictures/Travels" : "/Users/demo/Pictures/Family";
 const DAY = 86400;
 const now = Math.floor(Date.now() / 1000);
 
@@ -32,6 +37,64 @@ function picture(id: number, w = 400, h = 300): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+// The README demo library, in CREDITS.md order: Commons file name, capture
+// time, GPS, pixel size, and the place Trove would resolve the GPS to.
+type DemoRow = [string, string, number, number, number, number, string, string];
+const DEMO_PHOTOS: DemoRow[] = [
+  ["Alcazaba_Antequera.jpg", "2012-08-05T13:40:01", 37.0108, -4.5624, 3008, 2002, "Antequera", "Spain"],
+  ["Backlit_Margarita_Island_Sunset_in_Las_Guevaras,_Venezuela_CaptureNX2.jpg", "2014-02-18", 10.9597, -63.9986, 2500, 1683, "Margarita Island", "Venezuela (Bolivarian Republic of)"],
+  ["Beach_huts_at_Stångehuvud_1.jpg", "2017-06-13T16:20:15", 58.2682, 11.4187, 4378, 2462, "Lysekil", "Sweden"],
+  ["Beach_huts_at_Stångehuvud_5.jpg", "2017-06-13T16:22:46", 58.2682, 11.4187, 4154, 3185, "Lysekil", "Sweden"],
+  ["Beach,_Marker_Wadden,_2022.jpg", "2022-08-01T13:17:23", 52.5839, 5.3639, 5882, 3911, "Marker Wadden", "Netherlands"],
+  ["Breakfast_in_Île_d'Orléans_072.jpg", "2022-07-25T07:10:09", 46.8982, -70.9487, 5109, 5788, "Île d’Orléans", "Canada"],
+  ["Bunch_of_bananas_on_sale.jpg", "2013-03-16T10:05:03", 10.6418, -71.6146, 4165, 2767, "Maracaibo", "Venezuela (Bolivarian Republic of)"],
+  ["Burgstraße_with_Kloster_zur_Heiligen_Familie,_Bernkastel-Kues,_2025.jpg", "2025-08-20T13:49:33", 49.9142, 7.0782, 3663, 5494, "Bernkastel-Kues", "Germany"],
+  ["Cabin_at_Tipton_Place_at_Great_Smoky_Mountains_National_Park.jpg", "2024-07-08T12:58:40", 35.5880, -83.8123, 6000, 4000, "Cades Cove", "United States of America"],
+  ["Cap_Hmem_Crique.jpg", "2025-11-02T14:27:16", 37.3367, 9.6940, 7919, 3970, "Bizerte", "Tunisia"],
+  ["Cavern_in_Arraial_do_Cabo.jpg", "2023-06-11T10:37:53", -23.0070, -42.0066, 8464, 6380, "Arraial do Cabo", "Brazil"],
+  ["Château_Frontenac_in_Quebec_city,_Canada_colorfull.jpg", "2022-04-15T17:35:26", 46.8116, -71.2047, 5502, 7827, "Québec City", "Canada"],
+  ["Coccinella_in_Parc_du_Bois-de-Coulonge_uncut_version.jpg", "2023-09-03T10:38:15", 46.7893, -71.2438, 6494, 6554, "Québec City", "Canada"],
+  ["International_Commerce_Centre_on_Victoria_Harbour.jpg", "2013-08-16T20:29:40", 22.3033, 114.1603, 3500, 2045, "Hong Kong", "Hong Kong"],
+  ["Juan_Griego_Sunset.jpg", "2014-04-21T17:45:17", 11.0805, -63.9737, 4288, 2443, "Margarita Island", "Venezuela (Bolivarian Republic of)"],
+  ["La_Caracola_Beach_2.jpg", "2014-05-12T13:28:58", 10.9607, -63.8188, 4238, 2141, "Margarita Island", "Venezuela (Bolivarian Republic of)"],
+  ["La_Restinga_Beach_3.jpg", "2013-01-06T15:40:46", 11.0079, -64.1575, 5971, 1999, "Margarita Island", "Venezuela (Bolivarian Republic of)"],
+  ["Landscape_Dordogne_Château_de_Hautefort_18.jpg", "2013-08-13T18:32:54", 45.2613, 1.1382, 4592, 3056, "Hautefort", "France"],
+  ["Landscape_at_Cape_Sounion,_Greece.jpg", "2018-08-22T11:19:14", 37.6515, 24.0228, 5600, 3276, "Sounion", "Greece"],
+  ["Landscape_prickly_pears_Phaistos.jpg", "2015-02-25T13:07:41", 35.0516, 24.8153, 4592, 2955, "Phaistos", "Greece"],
+  ["Mountain_laurel_flowers,_Capen_Hill_2026-06-21.jpg", "2026-06-21T14:20:25", 42.1348, -72.0096, 5000, 4000, "Charlton", "United States of America"],
+  ["Mountain_restaurant_L'Alpette,_Megève,_2025.jpg", "2025-03-03T10:18:50", 45.8234, 6.6171, 6016, 4000, "Megève", "France"],
+  ["Mt_Hiei_Winter.JPG", "2015-01-02T10:47:54", 35.0485, 135.7852, 4000, 3000, "Kyoto", "Japan"],
+  ["Northern_coast_Crete_beach_detail.jpg", "2015-02-26T11:04:24", 35.4034, 24.9593, 3006, 4517, "Heraklion", "Greece"],
+  ["Parc_national_de_la_Jacques-Cartier,_Quebec,_Canada_22.jpg", "2022-08-20T13:51:12", 47.1749, -71.3696, 8256, 5504, "Jacques-Cartier", "Canada"],
+  ["Pavo_Real_Venezolano.jpg", "2012-11-10T13:52:58", 10.0796, -69.3045, 3819, 2848, "Barquisimeto", "Venezuela (Bolivarian Republic of)"],
+  ["Photogenic_mountain_along_the_Ponteilles_slope,_La_Thuile,_2024.jpg", "2024-04-02T13:47:51", 45.6806, 6.9382, 6016, 4000, "La Thuile", "Italy"],
+  ["Port_de_Sormiou_with_small_beach,_2015.jpg", "2015-05-22T15:43:48", 43.2111, 5.4240, 3696, 5559, "Marseille", "France"],
+  ["Rocks_El_Torcal_de_Antequera_karst_Andalusia_Spain.jpg", "2012-08-05T11:06:33", 36.9688, -4.5543, 3089, 2056, "Antequera", "Spain"],
+  ["Rue_du_Lion-d'Or_à_Lausanne_(avril_2019).jpg", "2019-04-13T16:13:38", 46.5199, 6.6357, 4032, 3024, "Lausanne", "Switzerland"],
+  ["San_Juan_Valley.jpg", "2012-12-24T14:37:03", 11.0170, -63.9395, 4288, 2848, "Margarita Island", "Venezuela (Bolivarian Republic of)"],
+  ["Scuol-Motta_Naluns,_15-09-2023._(actm.)_09.jpg", "2023-09-15T10:57:55", 46.8110, 10.2719, 3774, 2916, "Scuol", "Switzerland"],
+  ["Sugarloaf_Cable_Car_viewed_from_Rio_de_Janeiro,_Brazil.jpg", "2023-06-03T14:26:26", -22.9556, -43.1669, 8256, 5504, "Rio de Janeiro", "Brazil"],
+  ["Tabayat_beach,_towards_the_south,_Timizguida_Ouftas,_Morocco,_2008.jpg", "2008-07-11T10:35:14", 30.9944, -9.8128, 2868, 1471, "Timizguida Ouftas", "Morocco"],
+  ["Wetterspitzen_(Stubaier_Alpen).jpg", "2024-08-12T10:48:29", 46.9871, 11.2776, 9787, 5000, "Neustift im Stubaital", "Austria"],
+];
+// Two of the photos double as short clips, as in the original demo folder.
+const DEMO_VIDEOS: Record<number, string> = { 5: "Marker_Wadden_waves.mov", 33: "Sugarloaf_cable_car.mov" };
+const COUNTRY_CODES: Record<string, string> = {
+  Austria: "AT", Brazil: "BR", Canada: "CA", France: "FR", Germany: "DE", Greece: "GR",
+  "Hong Kong": "HK", Italy: "IT", Japan: "JP", Morocco: "MA", Netherlands: "NL", Spain: "ES",
+  Sweden: "SE", Switzerland: "CH", Tunisia: "TN", "United States of America": "US", "Venezuela (Bolivarian Republic of)": "VE",
+};
+const demoSrc = (row: number) =>
+  `${import.meta.env.BASE_URL}demo/${String(row).padStart(2, "0")}.jpg`;
+/** Demo asset id → its row in DEMO_PHOTOS (1-based); videos reuse a photo. */
+const demoRow = new Map<number, number>();
+
+/** The picture for an asset: a demo photo, or a generated landscape. */
+function image(id: number, w: number, h: number): string {
+  const row = demoRow.get(id);
+  return DEMO && row ? demoSrc(row) : picture(id, w, h);
+}
+
 function face(id: number): string {
   const hue = (id * 67) % 360;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="hsl(${hue} 30% 80%)"/><circle cx="100" cy="82" r="42" fill="hsl(${(hue + 20) % 360} 35% 62%)"/><path d="M30 200c8-48 40-72 70-72s62 24 70 72z" fill="hsl(${(hue + 200) % 360} 30% 45%)"/></svg>`;
@@ -43,7 +106,35 @@ const assets: Asset[] = [];
 const kindFor = (i: number): Kind =>
   i % 23 === 0 ? "video" : i % 97 === 0 ? "pdf" : i % 131 === 0 ? "audio" : "image";
 const EXT: Record<Kind, string> = { image: "jpg", video: "mov", audio: "m4a", pdf: "pdf", other: "bin" };
-for (let i = 1; i <= 640; i++) {
+if (DEMO) {
+  DEMO_PHOTOS.forEach(([file, taken], k) => {
+    const row = k + 1;
+    const add = (name: string, kind: Kind, offset: number) => {
+      const id = assets.length + 1;
+      const ts = Math.floor(new Date(taken).getTime() / 1000) + offset;
+      const d = new Date(ts * 1000);
+      const [, , , , w, h] = DEMO_PHOTOS[k];
+      demoRow.set(id, row);
+      assets.push({
+        id,
+        path: `${ROOT}/${d.getFullYear()}/${name}`,
+        name,
+        ext: name.split(".").pop()!.toLowerCase(),
+        kind,
+        size: kind === "video" ? 18_400_000 : Math.round(w * h * 0.32),
+        mtime: ts,
+        captureTs: ts,
+        year: d.getFullYear(),
+        month: d.getMonth() + 1,
+        day: d.getDate(),
+        favorite: [2, 12, 19, 27, 32, 33].includes(row) && kind === "image",
+      });
+    };
+    add(file, "image", 0);
+    if (DEMO_VIDEOS[row]) add(DEMO_VIDEOS[row], "video", 90);
+  });
+}
+for (let i = 1; !DEMO && i <= 640; i++) {
   // Denser recently, sparser further back, over roughly four years.
   const back = Math.floor(Math.pow(rnd(), 1.6) * 1400) * DAY + Math.floor(rnd() * DAY);
   const ts = now - back;
@@ -71,7 +162,7 @@ for (let i = 1; i <= 640; i++) {
 assets.sort((a, b) => b.captureTs - a.captureTs);
 const byPath = new Map(assets.map((a) => [a.path, a]));
 const isShot = (a: Asset) => a.name.startsWith("Screenshot");
-const isPet = (a: Asset) => a.kind === "image" && a.id % 29 === 0;
+const isPet = (a: Asset) => !DEMO && a.kind === "image" && a.id % 29 === 0;
 const deleted: DeletedItem[] = assets.slice(40, 43).map((a, k) => ({
   id: 900 + k,
   origPath: a.path,
@@ -116,7 +207,30 @@ const people = [
   { clusterId: 5, name: null, count: 9 },
 ].map((p, k) => ({ ...p, path: assets[k * 7].path, x: 0.3, y: 0.2, w: 0.3, h: 0.3 }));
 
-const places = {
+/** The demo library's places, grouped the way get_places reports them. */
+function demoPlaces() {
+  const countries = new Map<string, { country: string; code: string; count: number; cities: Map<string, { city: string; count: number; lat: number; lon: number }> }>();
+  // The clips carry no GPS, as in the original demo folder.
+  const located = assets.filter((a) => a.kind === "image");
+  for (const a of located) {
+    const [, , lat, lon, , , city, country] = DEMO_PHOTOS[demoRow.get(a.id)! - 1];
+    const c = countries.get(country) ?? { country, code: COUNTRY_CODES[country], count: 0, cities: new Map() };
+    countries.set(country, c);
+    c.count++;
+    const ci = c.cities.get(city) ?? { city, count: 0, lat, lon };
+    c.cities.set(city, ci);
+    ci.count++;
+  }
+  return {
+    total: located.length,
+    noLocation: assets.length - located.length,
+    countries: [...countries.values()]
+      .sort((a, b) => b.count - a.count)
+      .map((c) => ({ ...c, cities: [...c.cities.values()].sort((a, b) => b.count - a.count) })),
+  };
+}
+
+const places = DEMO ? demoPlaces() : {
   total: 214,
   noLocation: assets.length - 214,
   countries: [
@@ -142,13 +256,13 @@ function summary() {
     recent: c((a) => a.captureTs > now - 30 * DAY),
     screenshots: c(isShot),
     pets: c(isPet),
-    located: 214,
+    located: places.total,
     deleted: deleted.length,
   };
 }
 
 const recents = [
-  { path: ROOT, name: "Family", lastOpened: now - 3600, count: assets.length, exists: true },
+  { path: ROOT, name: DEMO ? "Travels" : "Family", lastOpened: now - 3600, count: assets.length, exists: true },
   { path: "/Users/demo/Pictures/Trips", name: "Trips", lastOpened: now - 9 * DAY, count: 1204, exists: true },
   { path: "/Volumes/Backup/Old Phone", name: "Old Phone", lastOpened: now - 90 * DAY, count: 3310, exists: false },
 ];
@@ -196,11 +310,19 @@ const handlers: Record<string, (a: Args) => unknown> = {
     return null;
   },
   get_places: () => places,
-  list_place_assets: () => live().slice(0, 60),
+  list_place_assets: ({ country, city }) =>
+    DEMO
+      ? live().filter((a) => {
+          if (country === null) return a.kind === "video";
+          if (a.kind !== "image") return false;
+          const r = DEMO_PHOTOS[demoRow.get(a.id)! - 1];
+          return r[7] === country && (!city || r[6] === city);
+        })
+      : live().slice(0, 60),
   get_people: () => people,
   list_person_assets: ({ clusterId }) => live().filter((a) => a.id % 5 === clusterId % 5 && a.kind === "image"),
   get_face_thumb: ({ path }) => face(byPath.get(path)?.id ?? 1),
-  get_pets: () => [
+  get_pets: () => DEMO ? [] : [
     { key: "pets:cats", label: "Cats", count: live().filter((a) => isPet(a) && a.id % 2 === 0).length, path: live().find((a) => isPet(a) && a.id % 2 === 0)!.path },
     { key: "pets:dogs", label: "Dogs", count: live().filter((a) => isPet(a) && a.id % 2 === 1).length, path: live().find((a) => isPet(a) && a.id % 2 === 1)!.path },
   ],
@@ -214,9 +336,9 @@ const handlers: Record<string, (a: Args) => unknown> = {
     const a = byPath.get(path);
     if (a && a.kind !== "image" && a.kind !== "video") return null;
     const id = a?.id ?? path.length;
-    return size >= 512 ? picture(id, 800, 600) : picture(id);
+    return size >= 512 ? image(id, 800, 600) : image(id, 400, 300);
   },
-  get_preview: ({ path }) => picture(byPath.get(path)?.id ?? 1, 1600, 1200),
+  get_preview: ({ path }) => image(byPath.get(path)?.id ?? 1, 1600, 1200),
   rename_asset: ({ path, name }) => ({ ...byPath.get(path)!, name }),
   delete_asset: ({ path }) => {
     const a = byPath.get(path)!;
@@ -274,4 +396,6 @@ mockIPC(
 // Paths the mock returns are data: URLs already; hand them straight through.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).__TAURI_INTERNALS__.convertFileSrc = (p: string) =>
-  p.startsWith("data:") ? p : picture(byPath.get(p)?.id ?? 1, 1600, 1200);
+  p.startsWith("data:") || p.startsWith(import.meta.env.BASE_URL + "demo/")
+    ? p
+    : image(byPath.get(p)?.id ?? 1, 1600, 1200);
