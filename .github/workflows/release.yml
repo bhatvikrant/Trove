@@ -1,0 +1,96 @@
+# Builds the Apple Silicon DMG and publishes it as a GitHub release.
+#
+# Release: bump the version in package.json, src-tauri/tauri.conf.json and
+# src-tauri/Cargo.toml, add notes at docs/releases/vX.Y.Z.md, commit, then
+#   git tag vX.Y.Z && git push origin vX.Y.Z
+#
+# Dry run: start it by hand from the Actions tab. It builds the DMG and keeps it
+# as a workflow artifact, without tagging or releasing anything.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version matches the tag
+        run: |
+          app=$(jq -r .version src-tauri/tauri.conf.json)
+          pkg=$(jq -r .version package.json)
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          echo "tauri.conf.json $app, package.json $pkg, Cargo.toml $crate"
+          if [ "$app" != "$pkg" ] || [ "$app" != "$crate" ]; then
+            echo "::error::The three version numbers disagree."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$app" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $app."
+            exit 1
+          fi
+          echo "VERSION=$app" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run app:build
+
+      # build.rs only warns when swiftc fails, which would ship an app with
+      # scenes, text and faces silently switched off.
+      - name: Check the Vision helper is bundled
+        run: test -x src-tauri/target/release/bundle/macos/Trove.app/Contents/Resources/bin/vision-helper
+
+      - name: Name the DMG
+        run: |
+          mkdir -p out
+          cp src-tauri/target/release/bundle/dmg/*.dmg out/Trove_aarch64.dmg
+          shasum -a 256 out/Trove_aarch64.dmg | tee out/sha256.txt
+
+      - name: Keep the DMG (dry run)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trove_aarch64-${{ env.VERSION }}
+          path: out/
+          retention-days: 7
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::Write the release notes at $notes first."
+            exit 1
+          fi
+          sum=$(cut -d' ' -f1 out/sha256.txt)
+          { cat "$notes"; printf '\nSHA-256 `%s`\n' "$sum"; } > out/notes.md
+          gh release create "$GITHUB_REF_NAME" out/Trove_aarch64.dmg \
+            --title "Trove $VERSION" \
+            --notes-file out/notes.md \
+            --latest
