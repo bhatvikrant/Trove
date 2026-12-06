@@ -51,7 +51,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "PASTE_THE_UPDATER_PUBLIC_KEY_HERE",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDczODlDRTAxNEFERUM5M0QKUldROXlkNUtBYzZKY3hFUy9aM1N6M0E4Rm1vdUZUVUtaK3lsMUNkZzNTL09RY2E2dXh4ZlJjNDMK",
       "endpoints": [
         "https://github.com/bhatvikrant/Trove/releases/latest/download/latest.json"
       ]
