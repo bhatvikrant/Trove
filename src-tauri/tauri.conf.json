@@ -59,7 +59,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "dmg",
+    "targets": ["app", "dmg"],
     "category": "Photography",
     "macOS": {
       "signingIdentity": "-"
