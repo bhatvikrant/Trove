@@ -15,6 +15,8 @@ pub mod run;
 pub mod scan;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod e2e;
 
 use plan::{Action, Options, Plan, Summary, Why};
 use run::RunResult;

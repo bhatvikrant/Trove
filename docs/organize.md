@@ -135,8 +135,12 @@ Nothing is ever overwritten.
 
 - **Copy is the default.** Originals stay exactly where they are.
 - **Move on the same disk is a rename.** Instant, and needs no space.
-- **Move across disks** copies, reads the copy back and compares it, and only then
-  deletes the original.
+- **Move across disks** copies, reads the copy back and compares it, and deletes the
+  original only once the copy is saved to the disk.
+- Copies are saved to the disk in batches, every few seconds: the OS writes everything,
+  each copy is fsynced and the drive is asked to empty its cache. Doing that per file
+  costs about 10 ms each, which is 17 minutes over 100,000 photos. A copy that can't be
+  saved (the disk filled, or went) is removed and counts as not copied.
 - Every copy is written to a temporary name and renamed into place once it's checked, so a
   half-copied file never appears in the library.
 - Free space is checked before starting, with 512 MB to spare.
@@ -193,8 +197,20 @@ The UI calls them in order as Tauri commands: `organize_detect`, `organize_scan`
 `organize_trash` and `organize_put_back`, with `organize_cancel` and `organize_undo`.
 Progress arrives as `organize-scan`, `organize-run` and `organize-check` events.
 
-`src/organize/tests.rs` runs each rule against real folders in a temp directory. Two tests
-only run when asked: `trash_and_put_back` uses the real Trash, and `dry_run` scans and
+`src/organize/tests.rs` runs each rule against real folders in a temp directory.
+
+`src/organize/e2e.rs` makes real media with ffmpeg and sips (JPEGs with EXIF, HEICs, MOVs
+with creation times and locations, PNGs, MP3s) in messy folders, and runs whole
+scenarios on real disk images: a hand-made library, a move across disks then Trash and
+undo, exFAT, case-sensitive APFS, a disk that fills mid-run, a destination and a source
+unplugged mid-run, a held lock, every layout, and 11,000 files with copies. Each checks
+byte for byte that nothing was lost or overwritten. They take about 30 seconds:
+
+```bash
+cargo test organize::e2e -- --ignored --test-threads=1
+```
+
+Two more only run when asked: `trash_and_put_back` uses the real Trash, and `dry_run` scans and
 plans a folder you name, writing nothing:
 
 ```bash
