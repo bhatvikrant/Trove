@@ -24,7 +24,8 @@ The screen combines three prototype directions:
   - **Overview**: a year chart (what's there in grey, what this run adds on top), then
     month, calendar and day card. Below it, *Needs your call* and *Handled for you*.
   - **Folders**: the folder tree, each folder marked *new* or *N there*.
-  - **Files**: Undated, Copies, Already There, Couldn't Read.
+  - **Files**: Undated, Copies, Already There, Unsupported and Left Out, 200 at a time,
+    each with where it goes or why it stays, and Show in Finder.
   - **Library File**: the `.trove-organize.json` that will be written.
 - **While a run goes, a Before & After tab** takes over: every file counted once on the
   left by type, once on the right by where it landed. The totals have to meet.
@@ -191,11 +192,25 @@ measured speed.
 | `run.rs` | Copies or moves with checks, the run log, the lock, undo |
 | `originals.rs` | Safe-to-delete check, Trash, Put Back |
 | `fsx.rs` | Compare, fingerprint, rename without overwriting, uncached reads, free space |
+| `view.rs` | What the screen lists: folders to write, files by group, free space on a disk |
 
-The UI calls them in order as Tauri commands: `organize_detect`, `organize_scan`,
-`organize_plan` (again on every settings change), `organize_run`, `organize_check_originals`,
-`organize_trash` and `organize_put_back`, with `organize_cancel` and `organize_undo`.
+The UI calls them in order as Tauri commands: `organize_scan` (as soon as a folder is
+added, before a destination is chosen), `organize_detect` and `organize_disk` for the
+destination, `organize_set_dest` (points the scan at it without reading the sources
+again), `organize_plan` (again on every settings change) with `organize_folders` and
+`organize_files` for the tabs, `organize_run`, `organize_check_originals`, `organize_trash`,
+`organize_put_back` and `organize_trashed`, with `organize_cancel` and `organize_undo`.
 Progress arrives as `organize-scan`, `organize-run` and `organize-check` events.
+
+The engine holds one session and runs one call at a time, so the screen queues its calls
+(`src/components/organize/useOrganize.ts`) and drops answers that a newer call has made
+stale. During a run it asks for nothing but progress. The screen stays mounted when you
+switch to another view, so a run carries on behind the library.
+
+The screen is `src/components/organize/`: `OrganizeView.tsx` (setup, workbench, bottom
+bar), `Overview.tsx`, `Tabs.tsx` (Folders, Files, Library File) and `Ledger.tsx` (Before &
+After, originals). With `VITE_MOCK=1`, `src/devMockOrganize.ts` stands in for the engine
+with made-up folders, so the whole flow runs in a browser.
 
 `src/organize/tests.rs` runs each rule against real folders in a temp directory.
 

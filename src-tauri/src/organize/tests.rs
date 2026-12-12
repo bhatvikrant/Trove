@@ -444,3 +444,50 @@ fn dry_run() {
     println!("after  {:?}", p.summary.after.iter().map(|(k, t)| (k, t.files)).collect::<Vec<_>>());
     println!("new folders {} · renamed {} · unlisted {}", p.summary.new_folders, p.summary.renamed, p.summary.unlisted.len());
 }
+
+#[test]
+fn the_screen_sees_each_folder_and_file_group() {
+    let t = tmp("view");
+    let (src, dest) = (t.join("Phone Dump"), t.join("Library"));
+    messy_folder(&src);
+    put(&src.join("again/IMG_20161016_1.jpg"), b"photo one");
+    let mut s = scan_of(&[&src], &dest);
+    let o = Options::default();
+    let p = plan::plan(&mut s, &o);
+
+    let folders = super::view::folders(&s, &p, &o.layout);
+    let day = folders.iter().find(|f| f.dir == "2016/10.october/16/Images").expect("the day's Images folder");
+    assert_eq!((day.year, day.month, day.day, day.files, day.exists), (Some(2016), Some(10), Some(16), 4, false));
+    let undated = folders.iter().find(|f| f.bucket == "undated").unwrap();
+    assert_eq!((undated.dir.as_str(), undated.year), ("Undated/Phone Dump/trip", None));
+    // Every file written is in exactly one folder.
+    assert_eq!(folders.iter().map(|f| f.files).sum::<u64>(), p.summary.write.files);
+
+    let page = |g: &str| super::view::files(&s, &p, g, 0, 100);
+    assert_eq!(page("undated").total, 1);
+    assert_eq!(page("unsupported").total, 1);
+    let copies = page("copies");
+    assert_eq!(copies.total, 1);
+    assert!(copies.rows[0].of.as_ref().unwrap().ends_with("IMG_20161016_1.jpg"));
+    assert_eq!(page("left").rows.iter().map(|r| r.why).collect::<Vec<_>>(), ["junk"]);
+    // Paging.
+    assert_eq!(super::view::files(&s, &p, "undated", 1, 100).rows.len(), 0);
+
+    let d = super::view::disk(&dest.join("not/yet"));
+    assert!(!d.exists && d.free.is_some() && d.device.is_some());
+}
+
+#[test]
+fn the_destination_can_be_chosen_after_the_scan() {
+    let t = tmp("setdest");
+    let src = t.join("Pictures");
+    messy_folder(&src);
+    // An earlier library inside the folder being sorted.
+    put(&src.join("Sorted/2016/10.october/16/Images/IMG_20161016_1.jpg"), b"photo one");
+    let mut s = scan_of(&[&src], Path::new(""));
+    assert_eq!(s.files.len(), 9);
+    scan::set_dest(&mut s, &src.join("Sorted"), &AtomicBool::new(false));
+    assert_eq!(s.files.len(), 8, "the library's own files aren't sources");
+    let p = plan::plan(&mut s, &Options::default());
+    assert_eq!(p.summary.after["alreadyThere"].files, 1);
+}

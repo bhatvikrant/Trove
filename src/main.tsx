@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { scheduleLaunchCheck } from "./updater";
 import "./styles.css";
+// After styles.css, which it builds on and overrides.
+import "./components/organize/organize.css";
 
 // Inside Tauri the window is translucent and the sidebar shows real vibrancy;
 // in a plain browser (QA) the sidebar paints a flat fallback instead.

@@ -17,6 +17,20 @@ import type {
   IndexProgress,
   IndexStatus,
   Kind,
+  OrgDetected,
+  OrgDisk,
+  OrgFileGroup,
+  OrgFileRow,
+  OrgFolder,
+  OrgOptions,
+  OrgOriginal,
+  OrgProgress,
+  OrgRunResult,
+  OrgScanInfo,
+  OrgScanProgress,
+  OrgSummary,
+  OrgTrashed,
+  OrgUndoResult,
   LibrarySummary,
   Person,
   PetGroup,
@@ -521,3 +535,35 @@ export async function onIndexCancelled(
 export async function getLastAnalysis(): Promise<AnalysisRun | null> {
   return invoke("get_last_analysis");
 }
+
+// ---------- Organize ----------
+
+/** Choose folders to organize. Empty if cancelled. */
+export async function pickFolders(title: string, multiple: boolean): Promise<string[]> {
+  const selected = await open({ directory: true, multiple, title });
+  if (!selected) return [];
+  return Array.isArray(selected) ? selected : [selected];
+}
+
+export const organize = {
+  detect: (dest: string) => invoke<OrgDetected>("organize_detect", { dest }),
+  disk: (path: string) => invoke<OrgDisk>("organize_disk", { path }),
+  /** List the sources and read their dates. `dest` may be "" until it's chosen. */
+  scan: (sources: string[], dest: string) => invoke<OrgScanInfo>("organize_scan", { sources, dest }),
+  setDest: (dest: string) => invoke<OrgScanInfo>("organize_set_dest", { dest }),
+  plan: (options: OrgOptions) => invoke<OrgSummary>("organize_plan", { options }),
+  folders: () => invoke<OrgFolder[]>("organize_folders"),
+  files: (group: OrgFileGroup, offset: number, limit: number) =>
+    invoke<{ total: number; rows: OrgFileRow[] }>("organize_files", { group, offset, limit }),
+  run: () => invoke<OrgRunResult>("organize_run"),
+  cancel: () => invoke<void>("organize_cancel"),
+  undo: (dest: string, id: string) => invoke<OrgUndoResult>("organize_undo", { dest, id }),
+  checkOriginals: () => invoke<OrgOriginal[]>("organize_check_originals"),
+  trash: (source: string, dest: string) => invoke<OrgTrashed[]>("organize_trash", { source, dest }),
+  putBack: (source: string, dest: string) => invoke<number>("organize_put_back", { source, dest }),
+  trashed: (dest: string) => invoke<OrgTrashed[]>("organize_trashed", { dest }),
+  onScan: (cb: (p: OrgScanProgress) => void) => listen<OrgScanProgress>("organize-scan", (e) => cb(e.payload)),
+  onRun: (cb: (p: OrgProgress) => void) => listen<OrgProgress>("organize-run", (e) => cb(e.payload)),
+  onCheck: (cb: (p: { source: number; done: number; total: number }) => void) =>
+    listen<{ source: number; done: number; total: number }>("organize-check", (e) => cb(e.payload)),
+};

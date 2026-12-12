@@ -21,6 +21,7 @@ export type IconName =
   | "pdf"
   | "calendar"
   | "duplicates"
+  | "sort"
   | "trash"
   | "folder"
   | "gear"
@@ -151,6 +152,14 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <path d="M4 6.5h16M9.5 6.5V4.8c0-.7.6-1.3 1.3-1.3h2.4c.7 0 1.3.6 1.3 1.3v1.7" />
       <path d="m6 6.5.9 12a2.2 2.2 0 0 0 2.2 2h5.8a2.2 2.2 0 0 0 2.2-2l.9-12M10 11v5.5M14 11v5.5" />
+    </>
+  ),
+  // A tray with an arrow into it: files sorted into the library.
+  sort: (
+    <>
+      <path d="M3.5 14v3.5A2.5 2.5 0 0 0 6 20h12a2.5 2.5 0 0 0 2.5-2.5V14" />
+      <path d="M3.5 14H8l1.3 2.2h5.4L16 14h4.5" />
+      <path d="M12 3.5v8M8.5 8.2 12 11.7l3.5-3.5" />
     </>
   ),
   folder: <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.4a2 2 0 0 1 1.4.6l1.4 1.4H18a2.5 2.5 0 0 1 2.5 2.5v7.5A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17Z" />,

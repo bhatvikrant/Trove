@@ -2846,6 +2846,11 @@ fn main() {
             organize::organize_check_originals,
             organize::organize_trash,
             organize::organize_put_back,
+            organize::organize_folders,
+            organize::organize_files,
+            organize::organize_disk,
+            organize::organize_trashed,
+            organize::organize_set_dest,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

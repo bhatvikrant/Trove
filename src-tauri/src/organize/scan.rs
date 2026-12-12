@@ -227,8 +227,9 @@ pub fn scan(
     let mut files = Vec::new();
     let mut unlisted = Vec::new();
     for (si, root) in sources.iter().enumerate() {
-        // The destination is never read as a source, even inside one.
-        let skip = vec![dest.to_path_buf()];
+        // The destination is never read as a source, even inside one. (An
+        // empty one isn't chosen yet: see `set_dest`.)
+        let skip: Vec<PathBuf> = if dest.as_os_str().is_empty() { vec![] } else { vec![dest.to_path_buf()] };
         walk(root, &skip, cancel, |w| match w {
             Walked::File { path, md } => {
                 let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -326,4 +327,16 @@ pub fn scan(
     let dest_index = index_dest(dest, &sources, cancel);
 
     Scan { sources, dest: dest.to_path_buf(), files, unlisted, dest_index, prints: HashMap::new() }
+}
+
+/// Point a finished scan at another destination, so the sources can be read
+/// while the destination is still being chosen. Files inside the destination
+/// stop being sources, as if the scan had skipped them.
+pub fn set_dest(s: &mut Scan, dest: &Path, cancel: &AtomicBool) {
+    s.dest = dest.to_path_buf();
+    if !dest.as_os_str().is_empty() {
+        s.files.retain(|f| !f.path.starts_with(dest));
+        s.unlisted.retain(|p| !p.starts_with(dest));
+    }
+    s.dest_index = index_dest(dest, &s.sources, cancel);
 }

@@ -127,6 +127,7 @@ export type View =
   | { id: "travel" }
   | { id: "duplicates" }
   | { id: "deleted" }
+  | { id: "organize" }
   /** Drill-ins: one person, one pet kind, one place. */
   | { id: "person"; clusterId: number; name: string | null }
   | { id: "pets"; key: string; label: string }
@@ -560,4 +561,210 @@ export interface ReelTrip {
   countries: string[];
   cover: Asset | null;
   photos: SlideshowItem[];
+}
+
+// ---------- Organize (src-tauri/src/organize) ----------
+
+export type MonthStyle = "num-dot-lower" | "num-dot-name" | "num-name" | "num" | "name";
+
+export interface OrgLayout {
+  monthStyle: MonthStyle;
+  dayFolders: boolean;
+  typeFolders: boolean;
+  typeNames: { image: string; video: string; audio: string; pdf: string };
+  undated: string;
+  unsupported: string;
+  duplicates: string;
+}
+
+export interface OrgRunRecord {
+  id: string;
+  date: string;
+  appVersion: string;
+  mode: string;
+  sources: string[];
+  added: number;
+  skipped: number;
+  undated: number;
+}
+
+export interface OrgManifest {
+  app: string;
+  appVersion: string;
+  format: number;
+  created: string;
+  layout: OrgLayout;
+  runs: OrgRunRecord[];
+}
+
+/** What's in a destination folder already. */
+export type OrgDetected =
+  | { kind: "empty" }
+  | { kind: "trove"; manifest: OrgManifest }
+  | { kind: "newer"; format: number; appVersion: string }
+  | { kind: "inferred"; layout: OrgLayout; share: number; years: number[] }
+  | { kind: "other"; items: number };
+
+export interface OrgDisk {
+  free: number | null;
+  device: number | null;
+  isVolume: boolean;
+  exists: boolean;
+}
+
+export interface OrgSource {
+  path: string;
+  files: number;
+  bytes: number;
+  device: number | null;
+  isVolume: boolean;
+}
+
+export interface OrgScanInfo {
+  sources: OrgSource[];
+  files: number;
+  bytes: number;
+  destFiles: number;
+  destBytes: number;
+  unlisted: string[];
+}
+
+export interface OrgScanProgress {
+  phase: "listing" | "dates" | "destination";
+  done: number;
+  total: number;
+  source: number | null;
+}
+
+export type OrgKind = "image" | "video" | "audio" | "pdf";
+export type OrgCopies = "keepOne" | "setAside" | "keepAll";
+
+export interface OrgOptions {
+  mode: "copy" | "move";
+  layout: OrgLayout;
+  include: OrgKind[];
+  useModified: boolean;
+  copies: OrgCopies;
+  photosOriginals: boolean;
+  downloadCloud: boolean;
+  unsupportedFolder: boolean;
+  sidecars: boolean;
+  livePhotos: boolean;
+}
+
+export interface Tally {
+  files: number;
+  bytes: number;
+}
+
+/**
+ * Where a file ends up. Written: dated, undated, unsupported, duplicates,
+ * companion. Left: alreadyThere, copyOf, excluded, photosLibrary, cloud,
+ * sidecarOff, unreadable, junk, link.
+ */
+export type OrgAfter =
+  | "dated"
+  | "undated"
+  | "unsupported"
+  | "duplicates"
+  | "companion"
+  | "alreadyThere"
+  | "copyOf"
+  | "excluded"
+  | "photosLibrary"
+  | "cloud"
+  | "sidecarOff"
+  | "unreadable"
+  | "junk"
+  | "link";
+
+export interface OrgSummary {
+  files: Tally;
+  write: Tally;
+  /** What was found, by kind: image, video, audio, pdf, sidecar, other, junk, link. */
+  before: Record<string, Tally>;
+  after: Partial<Record<OrgAfter, Tally>>;
+  newFolders: number;
+  renamed: number;
+  years: { year: number; there: number; adding: number }[];
+  /** Files only in iCloud, sorted or not. */
+  cloud: Tally;
+  /** Original files inside Photos libraries, copied or not. */
+  photosLibrary: Tally;
+  unlisted: string[];
+}
+
+export interface OrgFolder {
+  dir: string;
+  bucket: "dated" | "undated" | "unsupported" | "duplicates";
+  year: number | null;
+  month: number | null;
+  day: number | null;
+  files: number;
+  bytes: number;
+  exists: boolean;
+}
+
+export interface OrgFileRow {
+  from: string;
+  to: string | null;
+  of: string | null;
+  why: OrgAfter;
+  size: number;
+}
+
+export type OrgFileGroup = "undated" | "copies" | "there" | "left" | "unsupported";
+
+export interface OrgProgress {
+  doneFiles: number;
+  totalFiles: number;
+  doneBytes: number;
+  totalBytes: number;
+  current: string;
+  bytesPerSec: number;
+  after: Partial<Record<OrgAfter, Tally>>;
+}
+
+export interface OrgRunResult {
+  id: string;
+  after: Partial<Record<OrgAfter, Tally>>;
+  written: Tally;
+  failures: { path: string; error: string }[];
+  /** cancelled, full, gone, sourceGone; null when it finished. */
+  stopped: string | null;
+  secs: number;
+}
+
+export interface OrgUndoResult {
+  removed: number;
+  putBack: number;
+  kept: string[];
+  failures: { path: string; error: string }[];
+}
+
+export interface OrgBlocker {
+  why: "excluded" | "photosLibrary" | "cloud" | "sidecarOff" | "unreadable" | "unlisted" | "notCopied";
+  files: number;
+  bytes: number;
+  examples: string[];
+}
+
+export interface OrgOriginal {
+  path: string;
+  name: string;
+  verdict: "safe" | "notYet" | "destInside" | "gone" | "cancelled";
+  files: number;
+  bytes: number;
+  matched: number;
+  blockers: OrgBlocker[];
+  frees: number;
+  isVolume: boolean;
+  syncsIcloud: boolean;
+  nameSaysKeep: boolean;
+}
+
+export interface OrgTrashed {
+  original: string;
+  inTrash: string;
+  date: string;
 }

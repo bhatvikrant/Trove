@@ -13,6 +13,7 @@ pub mod originals;
 pub mod plan;
 pub mod run;
 pub mod scan;
+pub mod view;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -73,7 +74,7 @@ pub fn organize_detect(dest: String) -> layout::Detected {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanInfo {
-    pub sources: Vec<PathBuf>,
+    pub sources: Vec<view::SourceInfo>,
     pub files: u64,
     pub bytes: u64,
     pub dest_files: u64,
@@ -101,16 +102,40 @@ pub async fn organize_scan(
         if cancel.load(Ordering::SeqCst) {
             return Err("Stopped.".into());
         }
-        let info = ScanInfo {
-            sources: s.sources.clone(),
-            files: s.files.len() as u64,
-            bytes: s.files.iter().map(|f| f.size).sum(),
-            dest_files: s.dest_index.files,
-            dest_bytes: s.dest_index.bytes,
-            unlisted: s.unlisted.clone(),
-        };
+        let info = scan_info(&s);
         let mut g = session.lock().map_err(|e| e.to_string())?;
         *g = Session { scan: Some(s), ..Default::default() };
+        Ok(info)
+    })
+    .await
+}
+
+fn scan_info(s: &Scan) -> ScanInfo {
+    ScanInfo {
+        sources: view::sources(s),
+        files: s.files.len() as u64,
+        bytes: s.files.iter().map(|f| f.size).sum(),
+        dest_files: s.dest_index.files,
+        dest_bytes: s.dest_index.bytes,
+        unlisted: s.unlisted.clone(),
+    }
+}
+
+/// Choose (or change) the destination of the scanned folders. Reads what's
+/// already in it; the sources aren't read again.
+#[tauri::command]
+pub async fn organize_set_dest(state: State<'_, OrganizeState>, dest: String) -> Result<ScanInfo, String> {
+    let busy = Busy::take(&state.busy)?;
+    state.cancel.store(false, Ordering::SeqCst);
+    let (session, cancel) = (state.session.clone(), state.cancel.clone());
+    blocking(move || {
+        let _busy = busy;
+        let mut g = session.lock().map_err(|e| e.to_string())?;
+        let s = g.scan.as_mut().ok_or("Scan the folders first.")?;
+        scan::set_dest(s, Path::new(&dest), &cancel);
+        let info = scan_info(s);
+        g.plan = None;
+        g.run = None;
         Ok(info)
     })
     .await
@@ -153,6 +178,50 @@ pub async fn organize_run(app: AppHandle, state: State<'_, OrganizeState>) -> Re
         Ok(r)
     })
     .await
+}
+
+/// The folders the current plan writes into.
+#[tauri::command]
+pub async fn organize_folders(state: State<'_, OrganizeState>) -> Result<Vec<view::FolderRow>, String> {
+    let session = state.session.clone();
+    blocking(move || {
+        let g = session.lock().map_err(|e| e.to_string())?;
+        let (Some(scan), Some(plan), Some(o)) = (&g.scan, &g.plan, &g.options) else {
+            return Err("Plan the run first.".into());
+        };
+        Ok(view::folders(scan, plan, &o.layout))
+    })
+    .await
+}
+
+/// A page of the files in one group of the current plan.
+#[tauri::command]
+pub async fn organize_files(
+    state: State<'_, OrganizeState>,
+    group: String,
+    offset: usize,
+    limit: usize,
+) -> Result<view::FilePage, String> {
+    let session = state.session.clone();
+    blocking(move || {
+        let g = session.lock().map_err(|e| e.to_string())?;
+        let (Some(scan), Some(plan)) = (&g.scan, &g.plan) else {
+            return Err("Plan the run first.".into());
+        };
+        Ok(view::files(scan, plan, &group, offset, limit.min(1000)))
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn organize_disk(path: String) -> view::DiskInfo {
+    view::disk(Path::new(&path))
+}
+
+/// Source folders this destination's organizes put in the Trash.
+#[tauri::command]
+pub fn organize_trashed(dest: String) -> Vec<originals::Trashed> {
+    originals::in_trash(Path::new(&dest))
 }
 
 #[tauri::command]

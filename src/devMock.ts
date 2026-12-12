@@ -11,6 +11,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type { Asset, AssetFilter, DeletedItem, Kind } from "./types";
+import { mockPickFolder, organizeHandlers } from "./devMockOrganize";
 
 const DEMO = import.meta.env.VITE_MOCK === "demo";
 const ROOT = DEMO ? "/Users/demo/Pictures/Travels" : "/Users/demo/Pictures/Family";
@@ -785,6 +786,12 @@ mockIPC(
   (cmd, args) => {
     const h = handlers[cmd];
     if (h) return h(args);
+    const og = organizeHandlers[cmd];
+    if (og) return og(args as Record<string, unknown>);
+    if (cmd === "plugin:dialog|open") {
+      const pick = mockPickFolder(args as Record<string, unknown>);
+      if (pick) return pick;
+    }
     if (cmd === "plugin:dialog|save") return "/Users/demo/Desktop/Trove share card.png";
     if (cmd.startsWith("plugin:dialog|")) return true;
     if (cmd.startsWith("plugin:window|") || cmd.startsWith("plugin:webview|")) return false;

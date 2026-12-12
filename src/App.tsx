@@ -9,6 +9,7 @@ import { Moments } from "./components/Moments";
 import { Viewer } from "./components/Viewer";
 import { PeoplePets } from "./components/PeoplePets";
 import { DuplicatesView } from "./components/DuplicatesView";
+import { OrganizeView } from "./components/organize/OrganizeView";
 import { DeletedView } from "./components/DeletedView";
 import { EmptyState } from "./components/EmptyState";
 import { FilterChips } from "./components/FilterChips";
@@ -165,6 +166,7 @@ const VIEW_META: Record<View["id"], { title: string; icon: IconName; empty: stri
   travel: { title: "Travel", icon: "globe", empty: "", hint: "" },
   trip: { title: "Trip", icon: "suitcase", empty: "", hint: "" },
   duplicates: { title: "Duplicates", icon: "duplicates", empty: "", hint: "" },
+  organize: { title: "Organize", icon: "sort", empty: "", hint: "" },
   deleted: { title: "Recently Deleted", icon: "trash", empty: "", hint: "" },
   person: { title: "Person", icon: "people", empty: "No photos", hint: "No photos of this person match the current filters." },
   pets: { title: "Pets", icon: "paw", empty: "No photos", hint: "No photos match the current filters." },
@@ -420,6 +422,12 @@ export default function App() {
     if (!root) return;
     getLibrarySummary().then(setSummary).catch(() => {});
   }, [root, dataVersion]);
+
+  // Organize is mounted on first visit and kept, so a run survives switching views.
+  const [organizeOpened, setOrganizeOpened] = useState(false);
+  useEffect(() => {
+    if (view.id === "organize") setOrganizeOpened(true);
+  }, [view.id]);
 
   const scope = useMemo(() => gridScope(view, filter), [view, filter]);
   const viewKey = JSON.stringify(view);
@@ -1256,7 +1264,25 @@ export default function App() {
             />
           )}
           <main className="content">
-            {viewerAsset ? (
+            {(organizeOpened || view.id === "organize") && (
+              // Stays mounted once opened, so a run carries on while other views are shown.
+              <div className="og-host" data-shown={(view.id === "organize" && !viewerAsset) || undefined} style={{ display: view.id === "organize" && !viewerAsset ? "contents" : "none" }}>
+                <OrganizeView
+                  root={root}
+                  sidebarHidden={sidebarHidden}
+                  onToggleSidebar={() => setSidebarHidden((h) => !h)}
+                  onOpenFolder={(p) => {
+                    goTo({ id: "library" });
+                    if (p !== root) openFolderPath(p);
+                    else handleRescan();
+                  }}
+                  onLibraryChanged={(dest) => {
+                    if (root && (dest === root || dest.startsWith(root + "/"))) handleRescan();
+                  }}
+                />
+              </div>
+            )}
+            {view.id === "organize" && !viewerAsset ? null : viewerAsset ? (
               <Viewer
                 key={`${viewer!.list ? "l" : "g"}`}
                 asset={viewerAsset}

@@ -182,6 +182,7 @@ export function Sidebar({
         </Section>
 
         <Section id="utilities" title="Utilities" collapsed={!!collapsed.utilities} onToggle={toggle}>
+          {item("organize", "sort", "Organize")}
           {item("duplicates", "duplicates", "Duplicates")}
           {item("deleted", "trash", "Recently Deleted", s?.deleted)}
         </Section>

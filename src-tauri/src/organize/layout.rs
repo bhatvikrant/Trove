@@ -195,7 +195,7 @@ impl Manifest {
 }
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 pub enum Detected {
     /// Nothing there yet, or only hidden files.
     Empty,

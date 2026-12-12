@@ -136,6 +136,10 @@ pub struct Summary {
     /// Different files given a numbered name because the name was taken.
     pub renamed: u64,
     pub years: Vec<YearRow>,
+    /// Files only in iCloud, whether or not they're downloaded and sorted.
+    pub cloud: Tally,
+    /// Original files inside Photos libraries, whether or not they're copied.
+    pub photos_library: Tally,
     /// A folder that couldn't be listed. Its files aren't counted.
     pub unlisted: Vec<PathBuf>,
 }
@@ -449,6 +453,12 @@ fn summarize(scan: &Scan, actions: &[Action], renamed: u64) -> Summary {
         s.files.add(f.size);
         s.before.entry(kind_key(f.kind).into()).or_default().add(f.size);
         s.after.entry(after_key(a).into()).or_default().add(f.size);
+        if f.cloud {
+            s.cloud.add(f.size);
+        }
+        if f.photos_lib == Some(true) {
+            s.photos_library.add(f.size);
+        }
         if let Action::Write { to, bucket } = a {
             s.write.add(f.size);
             let mut d = to.parent().map(Path::to_path_buf);
