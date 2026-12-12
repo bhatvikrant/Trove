@@ -1423,6 +1423,14 @@ body.dragging-face * {
   gap: 16px;
   margin-bottom: 24px;
 }
+/* The icon file carries the macOS grid's transparent margin (10% a side);
+   pull it back so the tile itself lines up with the content edge. */
+.welcome-logo {
+  flex: none;
+  margin: -7px;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .welcome-hero h1 {
   margin: 0;
   font-size: 26px;

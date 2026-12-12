@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getQuickLocations, getRecentFolders, removeRecent } from "../api";
 import type { QuickLocations, RecentFolder } from "../types";
 import { Icon, type IconName } from "./Icons";
+import logoUrl from "../../app-icon.svg";
 
 function timeAgo(unix: number): string {
   const s = Date.now() / 1000 - unix;
@@ -25,27 +26,12 @@ const KIND_ICON: Record<string, IconName> = {
   drive: "drive",
 };
 
+/**
+ * The app icon itself (app-icon.svg, the same master the .icns is rendered from;
+ * see docs/brand.md), so the welcome screen always matches the Dock.
+ */
 function Logo() {
-  return (
-    <svg width="64" height="64" viewBox="0 0 96 96" aria-hidden="true">
-      <defs>
-        <linearGradient id="troveGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#8b5cf6" />
-          <stop offset="1" stopColor="#ec4899" />
-        </linearGradient>
-        <clipPath id="troveTile">
-          <rect x="39" y="39" width="32" height="32" rx="7" />
-        </clipPath>
-      </defs>
-      <rect x="4" y="4" width="88" height="88" rx="22" fill="url(#troveGrad)" />
-      <rect x="25" y="29" width="32" height="32" rx="7" fill="#fff" opacity="0.45" />
-      <rect x="39" y="39" width="32" height="32" rx="7" fill="#fff" />
-      <g clipPath="url(#troveTile)">
-        <circle cx="49" cy="48" r="4" fill="#f9a8d4" />
-        <path d="M39 71l9-10 5 5 7-8 11 11v2H39z" fill="#d94fb0" opacity="0.6" />
-      </g>
-    </svg>
-  );
+  return <img className="welcome-logo" src={logoUrl} width={72} height={72} alt="" draggable={false} />;
 }
 
 /** A folder being indexed in the background, as shown on its tile. */
