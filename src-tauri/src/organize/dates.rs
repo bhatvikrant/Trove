@@ -41,7 +41,7 @@ pub fn from_metadata(path: &Path, kind: &str, ext: &str) -> Option<NaiveDate> {
             let dt = exif_taken(path)?;
             believable(dt).then(|| dt.date())
         }
-        "video" if matches!(ext, "mp4" | "mov" | "m4v" | "3gp" | "3g2") => {
+        "video" if matches!(ext, "mp4" | "mov" | "m4v" | "3gp" | "3g2" | "insv") => {
             let utc = Utc.timestamp_opt(metadata::mp4_creation(path)?, 0).single()?;
             // Videos store UTC. Use the zone where it was filmed when the
             // video says where; else this Mac's.

@@ -6,6 +6,7 @@
 //! plan (decide every file; redone whenever a setting changes) → run (copy or
 //! move, checking each copy) → check originals (safe to delete?) → trash.
 
+pub mod camera;
 pub mod dates;
 pub mod fsx;
 pub mod layout;

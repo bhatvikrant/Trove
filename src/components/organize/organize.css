@@ -37,6 +37,7 @@
 }
 .og-field{ margin: 0 0 18px; border: 0; padding: 0; min-width: 0; }
 .og-grid2{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.og-span2{ grid-column: 1 / -1; }
 @container (max-width: 560px) {
   .og-grid2{ grid-template-columns: 1fr; }
 }

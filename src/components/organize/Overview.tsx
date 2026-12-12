@@ -55,7 +55,8 @@ function byDate(folders: OrgFolder[]): Map<number, Month[]> {
     day.files += f.files;
     day.bytes += f.bytes;
     day.exists &&= f.exists;
-    day.types.push({ name: baseName(f.dir), files: f.files });
+    // A type or camera folder inside the day (or the month, without day folders).
+    if (f.dir.split("/").length > (f.day != null ? 3 : 2)) day.types.push({ name: baseName(f.dir), files: f.files });
   }
   const out = new Map<number, Month[]>();
   for (const [y, ms] of years) out.set(y, [...ms.values()].sort((a, b) => a.m - b.m));
@@ -225,7 +226,7 @@ export function Overview({ g, set, mismatch, onKeepMine, matchLayout }: {
               <p className="og-daycard-state num">
                 {hasExisting && (D ? D.exists : M.days.every((x) => x.exists)) ? "Folder already there" : "New folder"} · adds {fmt((D ?? M).files)}
               </p>
-              {l.typeFolders && (
+              {(D ? [D] : M.days).some((x) => x.types.length > 0) && (
                 <ul className="og-daytypes">
                   {mergeTypes(D ? [D] : M.days).map((t) => (
                     <li key={t.name}>

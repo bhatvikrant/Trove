@@ -42,6 +42,7 @@ interface F {
   photosLib: boolean;
   cloud: boolean;
   unreadable: boolean;
+  camera: string | null;
 }
 
 const SOURCE_SHAPES: Record<string, { n: number; years: [number, number] }> = {
@@ -84,6 +85,7 @@ function makeFiles(srcs: string[]): F[] {
         photosLib: folder.includes("photoslibrary") && kind === "image",
         cloud: rnd() < 0.015,
         unreadable: rnd() < 0.003,
+        camera: kind !== "image" && kind !== "video" ? null : i % 11 === 0 ? "GoPro HERO13 Black" : i % 17 === 0 ? "Insta360 X4" : null,
       });
     }
   });
@@ -109,6 +111,7 @@ const LIBRARY_LAYOUT: OrgLayout = {
   dayFolders: true,
   typeFolders: true,
   typeNames: { image: "Images", video: "Videos", audio: "Audio", pdf: "PDFs" },
+  cameraFolders: true,
   undated: "Undated",
   unsupported: "Unsupported",
   duplicates: "Duplicates",
@@ -127,7 +130,7 @@ function detect(d: string): OrgDetected {
         runs: [{ id: "20250308-101200-114", date: "2025-03-08T10:12:00Z", appVersion: "1.0.0", mode: "copy", sources: ["/Volumes/Old Drive"], added: 38211, skipped: 120, undated: 340 }],
       },
     };
-  if (d.includes("Pictures")) return { kind: "inferred", layout: { ...LIBRARY_LAYOUT, monthStyle: "num-name", dayFolders: false, typeFolders: false }, share: 0.92, years: [2009, 2010, 2011, 2014, 2015] };
+  if (d.includes("Pictures")) return { kind: "inferred", layout: { ...LIBRARY_LAYOUT, monthStyle: "num-name", dayFolders: false, typeFolders: false, cameraFolders: false }, share: 0.92, years: [2009, 2010, 2011, 2014, 2015] };
   return { kind: "empty" };
 }
 
@@ -170,7 +173,8 @@ function plan(o: OrgOptions): OrgSummary {
       if (!d) a = { to: `${l.undated}/${sources[f.source].split("/").pop()}`, after: "undated" };
       else {
         const type = l.typeNames[f.kind as keyof OrgLayout["typeNames"]];
-        a = { to: [String(d[0]), monthFolder(d[1], l.monthStyle), ...(l.dayFolders ? [String(d[2]).padStart(2, "0")] : []), ...(l.typeFolders ? [type] : [])].join("/"), after: "dated" };
+        const leaf = l.cameraFolders && f.camera ? [f.camera] : l.typeFolders ? [type] : [];
+        a = { to: [String(d[0]), monthFolder(d[1], l.monthStyle), ...(l.dayFolders ? [String(d[2]).padStart(2, "0")] : []), ...leaf].join("/"), after: "dated" };
       }
     }
     add(after, a.after, f.size);

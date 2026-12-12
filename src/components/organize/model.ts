@@ -53,6 +53,7 @@ export const DEFAULT_LAYOUT: OrgLayout = {
   dayFolders: true,
   typeFolders: true,
   typeNames: { image: "Images", video: "Videos", audio: "Audio", pdf: "PDFs" },
+  cameraFolders: true,
   undated: "Undated",
   unsupported: "Unsupported",
   duplicates: "Duplicates",

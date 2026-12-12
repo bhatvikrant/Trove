@@ -558,6 +558,7 @@ function DestDetect({ detected, dest }: { detected: OrgDetected | null; dest: st
             </strong>
             {l.dayFolders ? " with day folders" : ", no day folders"}
             {l.typeFolders ? " and type folders" : ""}
+            {l.cameraFolders ? ", with camera folders" : ""}
             {ys.length ? `, ${ys[0]}–${ys[ys.length - 1]}` : ""}. New files follow that layout. Anything else in it stays where it is.
           </span>
         </div>
@@ -674,6 +675,13 @@ function LayoutControls({ o, set }: { o: OrgOptions; set: SetOpt }) {
           <span className="set-opt-body">
             <span className="set-opt-title">Split by type</span>
             <span className="set-opt-sub">Images, Videos, PDFs… only when a day has them</span>
+          </span>
+        </label>
+        <label className={`set-toggle og-span2${o.layout.cameraFolders ? " on" : ""}`}>
+          <input type="checkbox" checked={o.layout.cameraFolders} onChange={(e) => layout({ cameraFolders: e.target.checked })} />
+          <span className="set-opt-body">
+            <span className="set-opt-title">Action cameras get their own folder</span>
+            <span className="set-opt-sub">GoPro, Insta360 and DJI footage goes in a folder named after the camera, like GoPro HERO13 Black</span>
           </span>
         </label>
       </div>
@@ -814,6 +822,10 @@ function SidePanel({
         <label className="og-row check">
           <span>Type folders</span>
           <input type="checkbox" className="og-switch" role="switch" checked={o.layout.typeFolders} onChange={(e) => layout({ typeFolders: e.target.checked })} />
+        </label>
+        <label className="og-row check" title="GoPro, Insta360 and DJI footage goes in a folder named after the camera">
+          <span>Camera folders</span>
+          <input type="checkbox" className="og-switch" role="switch" checked={o.layout.cameraFolders} onChange={(e) => layout({ cameraFolders: e.target.checked })} />
         </label>
         {(d?.kind === "trove" || d?.kind === "inferred") && (
           <p className={`og-wb-note${mismatch ? " warn" : ""}`}>
