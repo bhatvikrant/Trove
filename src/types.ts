@@ -457,6 +457,8 @@ export interface RoutePoint {
   flight: boolean;
   /** Nearest town. */
   place: string | null;
+  /** Metres above sea level, when the camera recorded it. */
+  alt: number | null;
 }
 
 export interface TripDetail extends Trip {

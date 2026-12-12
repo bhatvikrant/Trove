@@ -34,6 +34,8 @@
   --elev-pop: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 8px 28px -6px rgb(0 0 0 / 0.22),
     0 2px 6px rgb(0 0 0 / 0.08);
   --hairline: 1px;
+  /* Trips: the route's amber, deep enough to read as text on white. */
+  --trip-amber: oklch(0.56 0.13 60);
 
   --ease-out: cubic-bezier(0.19, 1, 0.22, 1);
   --ease-press: cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -64,6 +66,7 @@
     --text: #f5f5f7;
     --text-dim: #a1a1a6;
     --text-faint: #8e8e93;
+    --trip-amber: oklch(0.82 0.13 72);
     --accent: #0a84ff;
     --accent-hover: #339aff;
     --accent-soft: rgb(10 132 255 / 0.2);
@@ -3591,21 +3594,40 @@ body.dragging-face * {
   display: flex;
 }
 .trip-map {
+  /* The map is a night map in both themes, like satellite imagery is. */
+  --map-ocean: oklch(0.16 0.02 255);
+  --map-land: oklch(0.235 0.018 255);
+  --map-coast: oklch(0.36 0.02 255);
+  --map-label: oklch(0.94 0.01 255);
+  --amber: oklch(0.85 0.12 75);
+  --amber-glow: oklch(0.77 0.16 58);
+  --amber-core: oklch(0.97 0.035 85);
   position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
-  background: var(--bg-sunken);
+  background: var(--map-ocean);
 }
 .trip-map-mode {
   position: absolute;
   top: 12px;
   left: 12px;
   z-index: 2;
-  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  background: oklch(0.2 0.01 255 / 0.72);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  box-shadow: var(--elev-control);
+  box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.14);
+}
+.trip-map-mode .seg-item {
+  color: oklch(1 0 0 / 0.8);
+}
+.trip-map-mode .seg-item:hover:not(.on) {
+  background: oklch(1 0 0 / 0.08);
+}
+.trip-map-mode .seg-item.on {
+  background: oklch(1 0 0 / 0.2);
+  color: #fff;
+  box-shadow: none;
 }
 .trip-map-ask {
   position: absolute;
@@ -3675,34 +3697,87 @@ body.dragging-face * {
   }
 }
 
-/* Offline map: route on the bundled world outline. */
+/* Offline map: route on the bundled world outline, as a night map. */
 .offline-map {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
+  background: var(--map-ocean);
+}
+.offline-map::after {
+  /* A soft vignette, so the edges recede and the route sits forward. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, oklch(0.1 0.02 255 / 0.55));
 }
 .offline-map-svg {
   width: 100%;
   height: 100%;
 }
-.om-route {
+.offline-map .world-ocean {
+  fill: var(--map-ocean);
+}
+.offline-map .world-land-path {
+  fill: var(--map-land);
+  fill-opacity: 1;
+  stroke: var(--map-coast);
+  stroke-opacity: 1;
+  stroke-width: 0.75;
+}
+.om-grid {
   fill: none;
-  stroke: var(--accent);
-  stroke-width: 2.5;
+  stroke: oklch(0.7 0.03 255);
+  stroke-opacity: 0.09;
+  stroke-width: 1;
+}
+.om-route path {
+  fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.om-route.flight {
-  stroke-width: 1.75;
-  stroke-dasharray: 5 5;
+.om-route-halo {
+  stroke: var(--amber-glow);
+  stroke-width: 12;
+  stroke-opacity: 0.16;
+}
+.om-route-glow {
+  stroke: var(--amber);
+  stroke-width: 4;
+  stroke-opacity: 0.75;
+}
+.om-route-core {
+  stroke: var(--amber-core);
+  stroke-width: 1.5;
+}
+.om-flight {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
+  stroke-opacity: 0.85;
+}
+.om-route,
+.om-flight,
+.om-stop,
+.om-label,
+.om-day {
+  transition: opacity 200ms ease;
 }
 .om-route.dim,
-.om-stop.dim {
+.om-stop.dim,
+.om-day.dim {
   opacity: 0.25;
 }
+.om-flight.dim {
+  opacity: 0.2;
+}
 .om-stop {
-  stroke: var(--accent);
-  stroke-width: 6;
+  stroke: var(--amber-core);
+  stroke-width: 5;
   stroke-linecap: round;
 }
 .om-day {
@@ -3710,45 +3785,60 @@ body.dragging-face * {
 }
 .om-day-hit {
   stroke: transparent;
-  stroke-width: 28;
+  stroke-width: 32;
   stroke-linecap: round;
 }
-/* White with an accent ring in both themes, so it reads on any land tone. */
 .om-day-ring {
-  stroke: var(--accent);
-  stroke-width: 14;
+  stroke: var(--amber);
+  stroke-width: 20;
   stroke-linecap: round;
+  transition: stroke-width 150ms ease;
 }
 .om-day-dot {
-  stroke: #fff;
-  stroke-width: 9;
+  stroke: var(--map-ocean);
+  stroke-width: 16;
   stroke-linecap: round;
 }
+.om-day-num {
+  fill: var(--amber);
+  font-weight: 700;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .om-day.on .om-day-ring {
-  stroke-width: 18;
+  stroke-width: 24;
 }
 .om-day.on .om-day-dot {
-  stroke: var(--accent);
-  stroke-width: 9;
+  stroke: var(--amber);
 }
-.om-day:hover .om-day-ring {
-  stroke-width: 17;
+.om-day.on .om-day-num {
+  fill: var(--map-ocean);
+}
+@media (hover: hover) and (pointer: fine) {
+  .om-day:hover .om-day-ring {
+    stroke-width: 23;
+  }
 }
 .om-label {
-  fill: var(--text);
-  stroke: var(--bg-sunken);
+  fill: var(--map-label);
+  stroke: var(--map-ocean);
+  stroke-opacity: 0.85;
   paint-order: stroke;
   stroke-linejoin: round;
-  font-weight: 600;
+  font-weight: 500;
   pointer-events: none;
 }
 .om-label.dim {
-  opacity: 0.4;
+  opacity: 0.35;
 }
-.om-home {
-  stroke: var(--text);
-  stroke-width: 9;
+.om-home-dot {
+  stroke: var(--map-label);
+  stroke-width: 7;
   stroke-linecap: round;
+}
+.om-home-label {
+  fill: oklch(0.8 0.01 255);
 }
 
 /* Satellite map (MapLibre), over the offline map until its imagery lands. */
@@ -3758,133 +3848,346 @@ body.dragging-face * {
   opacity: 0;
   pointer-events: none;
   transition: opacity 300ms ease-out;
+  background: var(--map-ocean);
 }
 .sat-map.shown {
   opacity: 1;
   pointer-events: auto;
 }
+.sat-map-canvas {
+  position: absolute !important;
+  inset: 0;
+}
+/* MapLibre's own controls, dressed for a dark map. */
+.sat-map .maplibregl-ctrl-group {
+  background: oklch(0.2 0.01 255 / 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-radius: 8px;
+  box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.14);
+}
+.sat-map .maplibregl-ctrl-group button + button {
+  border-top-color: oklch(1 0 0 / 0.1);
+}
+.sat-map .maplibregl-ctrl button .maplibregl-ctrl-icon {
+  filter: invert(1);
+  opacity: 0.85;
+}
+.sat-map .maplibregl-ctrl.maplibregl-ctrl-attrib,
+.sat-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: oklch(0.15 0.01 255 / 0.7);
+  color: oklch(1 0 0 / 0.65);
+  font-size: 11px;
+}
+.sat-map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.sat-map .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
 .sat-photo {
   display: block;
   position: relative;
-  width: 46px;
-  height: 46px;
+  width: 88px;
+  height: 64px;
   padding: 0;
-  border: 2px solid #fff;
-  border-radius: 9px;
-  background: #222;
-  box-shadow: 0 6px 16px -4px rgb(0 0 0 / 0.6);
+  border: none;
+  background: none;
   cursor: pointer;
-  transform-origin: bottom center;
-  transition: transform 200ms var(--ease-out), border-color 150ms ease;
+}
+.sat-photo:focus-visible {
+  outline: none;
+}
+.sat-photo-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: oklch(0.18 0.01 255);
+  box-shadow: 0 0 0 1.5px oklch(1 0 0 / 0.88), 0 10px 24px -6px oklch(0 0 0 / 0.7);
+  transform-origin: 50% 100%;
+  transition: transform 200ms var(--ease-out), box-shadow 150ms ease;
 }
 .sat-photo::after {
-  /* A short stem down to the spot. */
+  /* The stem down to the spot; its height is STEM in SatelliteMap.tsx. */
   content: "";
   position: absolute;
   left: 50%;
   top: 100%;
-  width: 2px;
-  height: 10px;
-  margin-left: -1px;
-  background: #fff;
+  width: 1.5px;
+  height: 22px;
+  margin-left: -0.75px;
+  background: linear-gradient(oklch(1 0 0 / 0.9), oklch(1 0 0 / 0.5));
 }
-.sat-photo .thumb {
-  border-radius: 7px;
+.sat-photo-spot {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 22px);
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--amber-core);
+  box-shadow: 0 0 0 2px oklch(0.76 0.16 58 / 0.45), 0 0 10px 2px oklch(0.76 0.16 58 / 0.6);
+}
+.sat-photo-frame {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
   overflow: hidden;
 }
-.sat-photo .thumb img {
+.sat-photo-frame .thumb img {
   outline: none;
 }
-.sat-photo.on {
-  border-color: #ffd479;
-  transform: scale(1.25);
+.sat-photo-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 45%, oklch(0 0 0 / 0.25) 65%, oklch(0 0 0 / 0.7));
+}
+.sat-photo-place {
+  position: absolute;
+  left: 7px;
+  right: 6px;
+  bottom: 5px;
   z-index: 1;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sat-photo-day {
   position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 9px;
-  background: #fff;
-  color: #1d1d1f;
-  font-size: 10px;
+  top: -8px;
+  left: -8px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--amber);
+  color: oklch(0.2 0.03 60);
+  font-size: 11px;
   font-weight: 700;
-  line-height: 17px;
+  line-height: 20px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px oklch(0 0 0 / 0.4);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sat-photo:hover .sat-photo-card {
+    transform: scale(1.05);
+  }
+}
+.sat-photo.on {
+  z-index: 1;
+}
+.sat-photo.on .sat-photo-card {
+  transform: scale(1.14);
+}
+.sat-photo.on .sat-photo-card,
+.sat-photo:focus-visible .sat-photo-card {
+  box-shadow: 0 0 0 2px var(--amber), 0 12px 28px -6px oklch(0 0 0 / 0.75);
 }
 @media (prefers-reduced-motion: reduce) {
-  .sat-photo {
-    transition: border-color 150ms ease;
+  .sat-photo-card {
+    transition: box-shadow 150ms ease;
   }
 }
 
-/* Day-by-day log. */
+/* The trip's panel: cover, numbers, altitude, then the days. */
 .trip-log {
   flex: 0 0 340px;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
+  overflow-y: auto;
   border-left: var(--hairline) solid var(--separator);
   background: var(--content-bg);
 }
-.trip-log-head {
-  padding: 14px 16px 12px;
-  border-bottom: var(--hairline) solid var(--separator);
-}
-.trip-log-when {
+.trip-label {
   margin: 0;
-  font-size: 12px;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-.trip-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin: 10px 0 0;
-}
-.trip-facts dt {
   font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--text-faint);
 }
-.trip-facts dd {
-  margin: 1px 0 0;
-  font-size: 15px;
-  font-weight: 600;
+.trip-hero {
+  position: relative;
+  height: 180px;
+  overflow: hidden;
+  background: var(--tile-placeholder);
+}
+.trip-hero .thumb img {
+  outline: none;
+}
+.trip-hero::after {
+  /* Eased scrim, so the title reads on any photo without a hard band. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    oklch(0 0 0 / 0) 30%,
+    oklch(0 0 0 / 0.08) 48%,
+    oklch(0 0 0 / 0.28) 66%,
+    oklch(0 0 0 / 0.62) 100%
+  );
+}
+.trip-hero-text {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  z-index: 1;
+  color: #fff;
+}
+.trip-hero-when {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: oklch(1 0 0 / 0.85);
   font-variant-numeric: tabular-nums;
 }
-.trip-log-regions {
-  margin: 10px 0 0;
-  font-size: 12px;
+.trip-hero-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  text-shadow: 0 1px 12px oklch(0 0 0 / 0.35);
+}
+.trip-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px 4px;
+}
+.trip-stat {
+  min-width: 0;
+  padding: 10px 12px 11px;
+  border-radius: 10px;
+  background: var(--bg-sunken);
+}
+.trip-stat dd {
+  margin: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.trip-stat-value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.trip-stat-unit {
+  margin-left: 3px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-dim);
-  line-height: 1.4;
+}
+.trip-stat-sub {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.trip-alt {
+  margin: 0;
+  padding: 14px 16px 2px;
+}
+.trip-alt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.trip-alt-peak {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trip-alt-peak span {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.trip-alt-plot {
+  position: relative;
+  height: 64px;
+}
+.trip-alt-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.trip-alt-stop-top {
+  stop-color: var(--trip-amber);
+  stop-opacity: 0.35;
+}
+.trip-alt-stop-bottom {
+  stop-color: var(--trip-amber);
+  stop-opacity: 0;
+}
+.trip-alt-line {
+  fill: none;
+  stroke: var(--trip-amber);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+.trip-alt-area,
+.trip-alt-line {
+  transition: opacity 200ms ease;
+}
+.trip-alt-area.dim,
+.trip-alt-line.dim {
+  opacity: 0.3;
+}
+.trip-alt-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--trip-amber);
+  box-shadow: 0 0 0 2.5px var(--content-bg);
+}
+.trip-days-head {
+  padding: 18px 16px 6px;
 }
 .trip-days {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
   margin: 0;
-  padding: 6px 8px 16px;
+  padding: 0 8px 16px;
   list-style: none;
 }
 .trip-day-row {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
+  gap: 12px;
+  padding: 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
   color: var(--text);
   text-align: left;
 }
-.trip-day-row:hover {
-  background: var(--hover);
+@media (hover: hover) and (pointer: fine) {
+  .trip-day-row:hover {
+    background: var(--hover);
+  }
 }
 .trip-day.on .trip-day-row {
   background: var(--selected);
@@ -3892,30 +4195,39 @@ body.dragging-face * {
 .trip-day-thumb {
   position: relative;
   flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 6px;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--tile-placeholder);
+}
+.trip-day.on .trip-day-thumb {
+  box-shadow: 0 0 0 2px var(--content-bg), 0 0 0 3.5px var(--trip-amber);
 }
 .trip-day-text {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 .trip-day-title {
-  font-size: 13px;
-  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+.trip-day-n {
+  font-weight: 700;
+  color: var(--trip-amber);
+  font-variant-numeric: tabular-nums;
 }
 .trip-day-date {
-  font-weight: 400;
   color: var(--text-dim);
-  margin-left: 4px;
 }
 .trip-day-places {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;

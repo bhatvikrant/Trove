@@ -43,32 +43,60 @@ const STYLE: StyleSpecification = {
     },
   },
   layers: [
-    { id: "imagery", type: "raster", source: "imagery" },
-    { id: "labels", type: "raster", source: "labels", paint: { "raster-opacity": 0.85 } },
+    // Toned down a little, so the warm route and the photos carry the picture.
+    {
+      id: "imagery",
+      type: "raster",
+      source: "imagery",
+      paint: { "raster-saturation": -0.25, "raster-contrast": 0.1, "raster-brightness-max": 0.78 },
+    },
+    { id: "labels", type: "raster", source: "labels", paint: { "raster-opacity": 0.6 } },
   ],
+  // A night sky: the horizon fades into dark rather than a pale haze.
   sky: {
-    "sky-color": "#0b1a33",
-    "horizon-color": "#3b5a80",
-    "fog-color": "#a9bfd6",
-    "sky-horizon-blend": 0.6,
-    "horizon-fog-blend": 0.4,
-    "fog-ground-blend": 0.8,
-    "atmosphere-blend": 0.6,
+    "sky-color": "#04060b",
+    "horizon-color": "#1a2a42",
+    "fog-color": "#0b1322",
+    "sky-horizon-blend": 0.5,
+    "horizon-fog-blend": 0.5,
+    "fog-ground-blend": 0.88,
+    "atmosphere-blend": 0.7,
   },
 };
 
-const ROUTE = "#ffd479";
-const PITCH = 58;
+// MapLibre parses hex, not oklch. Amber glow, a warm halo, a near-white core.
+const GLOW = "#ff9a3c";
+const AMBER = "#ffc46b";
+const CORE = "#fff1d2";
+const PITCH = 60;
+const BEARING = -14;
+/** Height of the line from a photo card down to its spot; matches `.sat-photo::after`. */
+const STEM = 22;
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A flight as a gentle arc rather than a ruler line: bowed to one side by a fifth of its length. */
+export function arc(a: [number, number], b: [number, number], steps = 24): [number, number][] {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const c: [number, number] = [(a[0] + b[0]) / 2 - dy * 0.2, (a[1] + b[1]) / 2 + dx * 0.2];
+  const out: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    out.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+  }
+  return out;
+}
 
 function routeData(trip: TripDetail): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   const r = trip.route;
   for (let i = 1; i < r.length; i++) {
+    const a: [number, number] = [r[i - 1].lon, r[i - 1].lat];
+    const b: [number, number] = [r[i].lon, r[i].lat];
     features.push({
       type: "Feature",
       properties: { day: r[i].day, flight: r[i].flight },
-      geometry: { type: "LineString", coordinates: [[r[i - 1].lon, r[i - 1].lat], [r[i].lon, r[i].lat]] },
+      geometry: { type: "LineString", coordinates: r[i].flight ? arc(a, b) : [a, b] },
     });
   }
   for (const p of r) {
@@ -127,6 +155,7 @@ export default function SatelliteMap({
         bounds,
         fitBoundsOptions: { padding: 72, maxZoom: 13 },
         pitch: PITCH,
+        bearing: BEARING,
         maxPitch: 80,
         attributionControl: { compact: true },
         fadeDuration: 150,
@@ -160,40 +189,55 @@ export default function SatelliteMap({
 
     map.on("load", () => {
       map.addSource("route", { type: "geojson", data: routeData(trip) });
+      const lines = ["==", ["geometry-type"], "LineString"] as maplibregl.FilterSpecification;
+      const ground = ["all", lines, ["!", ["get", "flight"]]] as maplibregl.FilterSpecification;
+      const width = (lo: number, hi: number) =>
+        ["interpolate", ["linear"], ["zoom"], 4, lo, 13, hi] as maplibregl.ExpressionSpecification;
+      map.addLayer({
+        id: "route-halo",
+        type: "line",
+        source: "route",
+        filter: ground,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": GLOW, "line-width": width(12, 24), "line-blur": width(8, 14), "line-opacity": 0.55 },
+      });
       map.addLayer({
         id: "route-glow",
         type: "line",
         source: "route",
-        filter: ["==", ["geometry-type"], "LineString"],
+        filter: ground,
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ROUTE, "line-width": 9, "line-blur": 7, "line-opacity": 0.55 },
+        paint: { "line-color": AMBER, "line-width": width(4, 6), "line-blur": 1, "line-opacity": 1 },
       });
       map.addLayer({
         id: "route",
         type: "line",
         source: "route",
-        filter: ["all", ["==", ["geometry-type"], "LineString"], ["!", ["get", "flight"]]],
+        filter: ground,
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#fff6d8", "line-width": 2.5 },
+        paint: { "line-color": CORE, "line-width": width(1.5, 2.5) },
       });
       map.addLayer({
         id: "route-flight",
         type: "line",
         source: "route",
-        filter: ["all", ["==", ["geometry-type"], "LineString"], ["get", "flight"]],
-        paint: { "line-color": "#fff6d8", "line-width": 2, "line-dasharray": [2, 2] },
+        filter: ["all", lines, ["get", "flight"]] as maplibregl.FilterSpecification,
+        layout: { "line-cap": "round" },
+        paint: { "line-color": AMBER, "line-width": 1.6, "line-dasharray": [1, 2.5], "line-opacity": 0.85 },
+      });
+      map.addLayer({
+        id: "stops-halo",
+        type: "circle",
+        source: "route",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: { "circle-radius": 8, "circle-color": GLOW, "circle-blur": 1, "circle-opacity": 0.5 },
       });
       map.addLayer({
         id: "stops",
         type: "circle",
         source: "route",
         filter: ["==", ["geometry-type"], "Point"],
-        paint: {
-          "circle-radius": 3.5,
-          "circle-color": ROUTE,
-          "circle-stroke-color": "#1d1d1f",
-          "circle-stroke-width": 1,
-        },
+        paint: { "circle-radius": 2.75, "circle-color": CORE },
       });
       try {
         map.setTerrain({ source: "dem", exaggeration: 1.4 });
@@ -213,7 +257,7 @@ export default function SatelliteMap({
       if (!at || !d.coverPath) return;
       const pin = document.createElement("button");
       pin.className = "sat-photo";
-      pin.setAttribute("aria-label", `Day ${day + 1}`);
+      pin.setAttribute("aria-label", `Day ${day + 1}${d.places[0] ? `, ${d.places[0]}` : ""}`);
       pin.addEventListener("click", (e) => {
         e.stopPropagation();
         selectRef.current(day);
@@ -223,7 +267,7 @@ export default function SatelliteMap({
           element: pin,
           anchor: "bottom",
           // Lift the card by its stem's height so the stem ends on the spot.
-          offset: [0, -10],
+          offset: [0, -STEM],
           // In valleys the terrain check marks nearly every photo as hidden
           // behind a ridge and fades it to 20%; the photos are the point.
           opacityWhenCovered: "1",
@@ -257,12 +301,13 @@ export default function SatelliteMap({
     if (!map || !ready) return;
     for (const [id, on, off] of [
       ["route", 1, 0.35],
-      ["route-flight", 1, 0.3],
-      ["route-glow", 0.55, 0.12],
+      ["route-flight", 0.85, 0.25],
+      ["route-glow", 1, 0.2],
+      ["route-halo", 0.55, 0.08],
     ] as const)
       map.setPaintProperty(id, "line-opacity", dimmed(selectedDay, on, off));
     map.setPaintProperty("stops", "circle-opacity", dimmed(selectedDay, 1, 0.3));
-    map.setPaintProperty("stops", "circle-stroke-opacity", dimmed(selectedDay, 1, 0.3));
+    map.setPaintProperty("stops-halo", "circle-opacity", dimmed(selectedDay, 0.5, 0.08));
     pins.forEach((p) => p.el.classList.toggle("on", p.day === selectedDay));
 
     if (first.current) {
@@ -277,6 +322,7 @@ export default function SatelliteMap({
       center: cam.center,
       zoom: Math.min(cam.zoom ?? 12, selectedDay === null ? 13 : 14.5),
       pitch: PITCH,
+      bearing: map.getBearing(),
       duration: reduceMotion() ? 0 : 1400,
       essential: false,
     });
@@ -284,12 +330,23 @@ export default function SatelliteMap({
 
   const day = (i: number) => trip.days[i];
   return (
-    <div className={`sat-map${visible ? " shown" : ""}`} ref={el} aria-hidden={!visible}>
+    // MapLibre adds its own classes to the element it draws in, so that is an
+    // inner div React never re-renders a className onto.
+    <div className={`sat-map${visible ? " shown" : ""}`} aria-hidden={!visible}>
+      <div className="sat-map-canvas" ref={el} />
       {pins.map((p) =>
         createPortal(
           <>
-            <AssetThumb path={day(p.day).coverPath!} kind={day(p.day).coverKind ?? "image"} size={256} className="sat-photo-img" />
-            <span className="sat-photo-day">{p.day + 1}</span>
+            {/* MapLibre positions the button with an inline transform, so any
+                scaling happens on this card inside it. */}
+            <span className="sat-photo-card">
+              <span className="sat-photo-frame">
+                <AssetThumb path={day(p.day).coverPath!} kind={day(p.day).coverKind ?? "image"} size={256} className="sat-photo-img" />
+                {day(p.day).places[0] && <span className="sat-photo-place">{day(p.day).places[0]}</span>}
+              </span>
+              <span className="sat-photo-day">{p.day + 1}</span>
+            </span>
+            <span className="sat-photo-spot" aria-hidden />
           </>,
           p.el,
           `pin-${p.day}`

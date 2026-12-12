@@ -82,6 +82,8 @@ pub struct RoutePoint {
     pub flight: bool,
     /// Nearest town, for labelling the offline map.
     pub place: Option<String>,
+    /// Metres above sea level, for the altitude profile.
+    pub alt: Option<f64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -321,6 +323,7 @@ fn build_trip(
             day: day_of[k],
             flight,
             place: p.city.clone(),
+            alt: p.alt,
         });
         prev = here;
         prev_ts = Some(p.ts);

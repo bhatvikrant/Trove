@@ -105,17 +105,24 @@ export function OfflineTripMap({
     return () => ro.disconnect();
   }, []);
 
-  // The route as one path per day, ground and flight hops apart.
+  // The route as one path per day for ground hops, and an arc per flight.
   const segments = useMemo(() => {
     const out: { day: number; flight: boolean; d: string }[] = [];
     const r = trip.route;
+    const f = (n: number) => n.toFixed(4);
     for (let i = 1; i < r.length; i++) {
-      const a = r[i - 1];
-      const b = r[i];
+      const [ax, ay, bx, by] = [X(r[i - 1].lon), Y(r[i - 1].lat), X(r[i].lon), Y(r[i].lat)];
+      if (r[i].flight) {
+        // Bow the flight to one side by a fifth of its length.
+        const cx = (ax + bx) / 2 + (by - ay) * 0.2;
+        const cy = (ay + by) / 2 - (bx - ax) * 0.2;
+        out.push({ day: r[i].day, flight: true, d: `M${f(ax)} ${f(ay)}Q${f(cx)} ${f(cy)} ${f(bx)} ${f(by)}` });
+        continue;
+      }
       const last = out[out.length - 1];
-      const piece = `L${X(b.lon).toFixed(4)} ${Y(b.lat).toFixed(4)}`;
-      if (last && last.day === b.day && last.flight === b.flight) last.d += piece;
-      else out.push({ day: b.day, flight: b.flight, d: `M${X(a.lon).toFixed(4)} ${Y(a.lat).toFixed(4)}${piece}` });
+      const piece = `L${f(bx)} ${f(by)}`;
+      if (last && last.day === r[i].day && !last.flight) last.d += piece;
+      else out.push({ day: r[i].day, flight: false, d: `M${f(ax)} ${f(ay)}${piece}` });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,50 +140,47 @@ export function OfflineTripMap({
     return trip.route.filter((p) => !seen.has(p.day) && (seen.add(p.day), true));
   }, [trip.route]);
 
-  // Route, stops and day markers don't change while the view glides, so they
-  // are built once per trip/day rather than on every animation frame.
-  const layers = useMemo(
-    () => (
+  // The route and its stops don't change while the view glides, so they are
+  // built once per trip/day rather than on every animation frame.
+  const layers = useMemo(() => {
+    const dim = (day: number) => (selectedDay !== null && day !== selectedDay ? " dim" : "");
+    return (
       <>
-          {segments.map((s, i) => (
-          <path
-            key={i}
-            d={s.d}
-            className={`om-route${s.flight ? " flight" : ""}${selectedDay !== null && s.day !== selectedDay ? " dim" : ""}`}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
+        {segments.map((s, i) =>
+          s.flight ? (
+            <path key={i} d={s.d} className={`om-flight${dim(s.day)}`} vectorEffect="non-scaling-stroke" />
+          ) : (
+            <g key={i} className={`om-route${dim(s.day)}`}>
+              <path d={s.d} className="om-route-halo" vectorEffect="non-scaling-stroke" />
+              <path d={s.d} className="om-route-glow" vectorEffect="non-scaling-stroke" />
+              <path d={s.d} className="om-route-core" vectorEffect="non-scaling-stroke" />
+            </g>
+          )
+        )}
         {trip.route.map((p, i) => (
-          <path
-            key={i}
-            d={`M${X(p.lon)} ${Y(p.lat)}h0`}
-            className={`om-stop${selectedDay !== null && p.day !== selectedDay ? " dim" : ""}`}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-        {starts.map((p) => (
-          <g
-            key={p.day}
-            className={`om-day${selectedDay === p.day ? " on" : ""}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectDay(selectedDay === p.day ? null : p.day);
-            }}
-          >
-            <path d={`M${X(p.lon)} ${Y(p.lat)}h0`} className="om-day-hit" vectorEffect="non-scaling-stroke" />
-            <path d={`M${X(p.lon)} ${Y(p.lat)}h0`} className="om-day-ring" vectorEffect="non-scaling-stroke" />
-            <path d={`M${X(p.lon)} ${Y(p.lat)}h0`} className="om-day-dot" vectorEffect="non-scaling-stroke" />
-            <title>Day {p.day + 1}</title>
-          </g>
+          <path key={i} d={`M${X(p.lon)} ${Y(p.lat)}h0`} className={`om-stop${dim(p.day)}`} vectorEffect="non-scaling-stroke" />
         ))}
       </>
-    ),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [segments, starts, trip.route, selectedDay, k]
-  );
+  }, [segments, trip.route, selectedDay, k]);
 
   // Map units per screen pixel, to size text in pixels.
   const unit = box && size.h ? Math.max(box.w / size.w, box.h / size.h) : 0;
+
+  // A faint grid of latitude and longitude, about eight lines across the view.
+  const grid = useMemo(() => {
+    if (!box) return "";
+    const span = box.w / k;
+    const step = [0.25, 0.5, 1, 2, 5, 10, 15, 30].find((d) => span / d <= 10) ?? 30;
+    let d = "";
+    for (let lon = Math.floor(box.x / k / step) * step - 180; X(lon) <= box.x + box.w; lon += step)
+      d += `M${X(lon).toFixed(3)} ${box.y}V${box.y + box.h}`;
+    for (let lat = Math.ceil((90 - box.y) / step) * step; Y(lat) <= box.y + box.h; lat -= step)
+      d += `M${box.x} ${Y(lat).toFixed(3)}H${box.x + box.w}`;
+    return d;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box, k]);
 
   return (
     <div className="offline-map" ref={stageRef} onClick={() => onSelectDay(null)}>
@@ -184,15 +188,16 @@ export function OfflineTripMap({
         <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} preserveAspectRatio="xMidYMid meet" className="offline-map-svg">
           <rect x={-10} y={-10} width={400} height={200} className="world-ocean" />
           <path d={WORLD_LAND} transform={`scale(${k} 1)`} className="world-land-path" fillRule="evenodd" vectorEffect="non-scaling-stroke" />
+          <path d={grid} className="om-grid" vectorEffect="non-scaling-stroke" />
           {layers}
           {labels.map((p) => (
             <text
               key={p.place}
               x={X(p.lon)}
               y={Y(p.lat)}
-              dx={unit * 12}
+              dx={unit * 18}
               dy={unit * 4}
-              fontSize={unit * 11.5}
+              fontSize={unit * 11}
               strokeWidth={unit * 3}
               className={`om-label${selectedDay !== null && p.day !== selectedDay ? " dim" : ""}`}
             >
@@ -200,10 +205,32 @@ export function OfflineTripMap({
             </text>
           ))}
           {home && (
-            <path d={`M${X(home.lon)} ${Y(home.lat)}h0`} className="om-home" vectorEffect="non-scaling-stroke">
-              <title>Home</title>
-            </path>
+            <g className="om-home">
+              <path d={`M${X(home.lon)} ${Y(home.lat)}h0`} className="om-home-dot" vectorEffect="non-scaling-stroke" />
+              <text x={X(home.lon)} y={Y(home.lat)} dx={unit * 10} dy={unit * 4} fontSize={unit * 11} strokeWidth={unit * 3} className="om-label om-home-label">
+                Home
+              </text>
+            </g>
           )}
+          {/* Numbered day markers last, so they sit above routes and labels. */}
+          {starts.map((p) => (
+            <g
+              key={p.day}
+              className={`om-day${selectedDay === p.day ? " on" : ""}${selectedDay !== null && selectedDay !== p.day ? " dim" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectDay(selectedDay === p.day ? null : p.day);
+              }}
+            >
+              <path d={`M${X(p.lon)} ${Y(p.lat)}h0`} className="om-day-hit" vectorEffect="non-scaling-stroke" />
+              <path d={`M${X(p.lon)} ${Y(p.lat)}h0`} className="om-day-ring" vectorEffect="non-scaling-stroke" />
+              <path d={`M${X(p.lon)} ${Y(p.lat)}h0`} className="om-day-dot" vectorEffect="non-scaling-stroke" />
+              <text x={X(p.lon)} y={Y(p.lat)} dy={unit * 3.6} fontSize={unit * 10} className="om-day-num">
+                {p.day + 1}
+              </text>
+              <title>Day {p.day + 1}</title>
+            </g>
+          ))}
         </svg>
       )}
     </div>

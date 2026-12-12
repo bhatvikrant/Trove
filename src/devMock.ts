@@ -441,7 +441,7 @@ function mockTrips() {
   let pick = 0;
   return TRIP_PLANS.map((plan, ti) => {
     const t0 = Math.floor(new Date(plan.start + "T09:00:00Z").getTime() / 1000);
-    const route: { lat: number; lon: number; ts: number; day: number; flight: boolean; place: string }[] = [];
+    const route: { lat: number; lon: number; ts: number; day: number; flight: boolean; place: string; alt: number | null }[] = [];
     let prev = DELHI;
     let kmGround = 0;
     let kmAir = 0;
@@ -449,7 +449,7 @@ function mockTrips() {
     const days = plan.days.map((stops, d) => {
       let dayKm = 0;
       const highest = Math.max(...stops.map((s) => s[4] ?? 0));
-      stops.forEach(([lat, lon, town], k) => {
+      stops.forEach(([lat, lon, town, , alt], k) => {
         const here = { lat, lon };
         const dist = hav(prev, here);
         const flight = dist > 700 || (!!plan.flight && d === 0 && k === 0);
@@ -460,7 +460,7 @@ function mockTrips() {
           kmGround += dist * 1.15;
           dayKm += dist * 1.15;
         }
-        route.push({ lat, lon, ts: t0 + d * DAY + k * 3 * 3600, day: d, flight, place: town });
+        route.push({ lat, lon, ts: t0 + d * DAY + k * 3 * 3600, day: d, flight, place: town, alt: alt ?? null });
         prev = here;
       });
       const cover = images[pick++ % images.length];

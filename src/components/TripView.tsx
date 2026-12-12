@@ -4,9 +4,25 @@ import type { Asset, TripDetail, TripHome } from "../types";
 import { dateRange, dayLabel, km, metres, nights, plural } from "../tripFormat";
 import { AssetThumb } from "./AssetThumb";
 import { Icon } from "./Icons";
+import { TripAltitude } from "./TripAltitude";
 import { TripMap } from "./TripMap";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+
+function Stat({ label, value, unit, sub }: { label: string; value: number; unit?: string; sub?: string | null }) {
+  return (
+    <div className="trip-stat">
+      <dt className="trip-label">{label}</dt>
+      <dd>
+        <span className="trip-stat-value">
+          {Math.round(value).toLocaleString()}
+          {unit && <span className="trip-stat-unit">{unit}</span>}
+        </span>
+        {sub && <span className="trip-stat-sub">{sub}</span>}
+      </dd>
+    </div>
+  );
+}
 const DAY_LIMIT = 48;
 
 /**
@@ -92,41 +108,41 @@ export function TripView({
   }
 
   const total = trip.kmGround + trip.kmAir;
+  // A no-break space before each dot, so a wrapped line never starts with one.
+  const regions = [...trip.regions, ...trip.countries.filter((c) => c !== home?.country)].join("\u00a0· ");
   return (
     <div className="trip-view">
       <TripMap trip={trip} home={home} selectedDay={day} onSelectDay={setDay} />
       <aside className="trip-log" aria-label="Day by day">
-        <header className="trip-log-head">
-          <p className="trip-log-when">
-            {dateRange(trip.startDate, trip.endDate)} · {nights(trip.nights)}
-          </p>
-          <dl className="trip-facts">
-            <div>
-              <dt>Travelled</dt>
-              <dd>{km(total)}</dd>
-            </div>
-            {trip.flights > 0 && (
-              <div>
-                <dt>Flights</dt>
-                <dd>{trip.flights}</dd>
-              </div>
-            )}
-            <div>
-              <dt>Places</dt>
-              <dd>{trip.cities.length}</dd>
-            </div>
-            {trip.highestM !== null && (
-              <div>
-                <dt>Highest</dt>
-                <dd>{metres(trip.highestM)}</dd>
-              </div>
-            )}
-          </dl>
-          {trip.regions.length > 0 && (
-            <p className="trip-log-regions">{[...trip.regions, ...trip.countries.filter((c) => c !== home?.country)].join(" · ")}</p>
-          )}
+        <header className="trip-hero">
+          {trip.coverPath && <AssetThumb path={trip.coverPath} kind={trip.coverKind ?? "image"} size={512} />}
+          <div className="trip-hero-text">
+            <p className="trip-hero-when">
+              {dateRange(trip.startDate, trip.endDate)} · {nights(trip.nights)}
+            </p>
+            <h2 className="trip-hero-name">{trip.name}</h2>
+          </div>
         </header>
 
+        <dl className="trip-stats">
+          <Stat
+            label="Travelled"
+            value={total}
+            unit="km"
+            sub={trip.flights > 0 ? `${km(trip.kmAir)} in ${plural(trip.flights, "flight")}` : null}
+          />
+          <Stat label="Photos" value={trip.count} />
+          <Stat label="Places" value={trip.cities.length} sub={regions || null} />
+          {trip.highestM !== null ? (
+            <Stat label="Highest" value={trip.highestM} unit="m" />
+          ) : (
+            <Stat label="Days" value={trip.days.length} />
+          )}
+        </dl>
+
+        <TripAltitude route={trip.route} selectedDay={day} />
+
+        <h3 className="trip-label trip-days-head">Day by Day</h3>
         <ol className="trip-days" ref={logRef}>
           {trip.days.map((d, i) => {
             const on = day === i;
@@ -139,7 +155,8 @@ export function TripView({
                   </span>
                   <span className="trip-day-text">
                     <span className="trip-day-title">
-                      Day {i + 1} <span className="trip-day-date">{dayLabel(d.date)}</span>
+                      <span className="trip-day-n">Day {i + 1}</span>
+                      <span className="trip-day-date">{dayLabel(d.date)}</span>
                     </span>
                     <span className="trip-day-places">{d.places.join(" → ") || "Somewhere"}</span>
                     <span className="trip-day-meta">
