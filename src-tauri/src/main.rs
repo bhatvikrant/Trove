@@ -44,7 +44,7 @@ struct AppState {
     active: indexer::Active,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Asset {
     id: i64,
@@ -1774,6 +1774,37 @@ fn slideshow_conditions(q: &SlideshowQuery) -> (Vec<String>, Vec<Bind>) {
     (conds, binds)
 }
 
+/// Fill in the named people in each item, in one query (avoids N+1 queries).
+fn attach_people(conn: &Connection, items: &mut [SlideshowItem]) -> Result<(), String> {
+    if !items.is_empty() {
+        use std::collections::HashMap;
+        let ids: Vec<String> = items.iter().map(|it| it.asset.id.to_string()).collect();
+        let names_sql = format!(
+            "SELECT f.asset_id, p.name FROM faces f JOIN people p ON p.cluster_id = f.cluster_id \
+             WHERE p.name IS NOT NULL AND f.asset_id IN ({})",
+            ids.join(",")
+        );
+        let mut by_asset: HashMap<i64, Vec<String>> = HashMap::new();
+        let mut nstmt = conn.prepare(&names_sql).map_err(e2s)?;
+        let nrows = nstmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            .map_err(e2s)?;
+        for row in nrows {
+            let (aid, name) = row.map_err(e2s)?;
+            let entry = by_asset.entry(aid).or_default();
+            if !entry.contains(&name) {
+                entry.push(name);
+            }
+        }
+        for it in items.iter_mut() {
+            if let Some(names) = by_asset.remove(&it.asset.id) {
+                it.people = names;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Assets matching a slideshow query, each carrying caption extras (the named
 /// people it contains and a place label). The three filter groups stack (AND).
 #[tauri::command]
@@ -1814,33 +1845,7 @@ async fn list_slideshow_assets(
         items.push(row.map_err(e2s)?);
     }
 
-    // Batch-attach named people for the returned assets (avoids N+1 queries).
-    if !items.is_empty() {
-        use std::collections::HashMap;
-        let ids: Vec<String> = items.iter().map(|it| it.asset.id.to_string()).collect();
-        let names_sql = format!(
-            "SELECT f.asset_id, p.name FROM faces f JOIN people p ON p.cluster_id = f.cluster_id \
-             WHERE p.name IS NOT NULL AND f.asset_id IN ({})",
-            ids.join(",")
-        );
-        let mut by_asset: HashMap<i64, Vec<String>> = HashMap::new();
-        let mut nstmt = conn.prepare(&names_sql).map_err(e2s)?;
-        let nrows = nstmt
-            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
-            .map_err(e2s)?;
-        for row in nrows {
-            let (aid, name) = row.map_err(e2s)?;
-            let entry = by_asset.entry(aid).or_default();
-            if !entry.contains(&name) {
-                entry.push(name);
-            }
-        }
-        for it in &mut items {
-            if let Some(names) = by_asset.remove(&it.asset.id) {
-                it.people = names;
-            }
-        }
-    }
+    attach_people(&conn, &mut items)?;
     Ok(items)
 }
 
@@ -2450,6 +2455,107 @@ async fn get_travel(year: Option<i32>, state: State<'_, AppState>) -> Result<Tra
     Ok(TravelOverview { home, stats, busiest_day, assets })
 }
 
+/// Photos per trip in Play My Year, besides its title card.
+const REEL_PER_TRIP: usize = 8;
+
+/// One trip in Play My Year: what the title card says and the photos after it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReelTrip {
+    id: String,
+    name: String,
+    start_date: String,
+    end_date: String,
+    nights: i64,
+    km: f64,
+    count: usize,
+    countries: Vec<String>,
+    /// The trip's cover photo, behind its title card.
+    cover: Option<Asset>,
+    photos: Vec<SlideshowItem>,
+}
+
+/// The trips of a year (or all time), oldest first, each with a few photos
+/// for Play My Year: favourites first, the rest spread through the trip.
+#[tauri::command]
+async fn get_year_reel(year: Option<i32>, state: State<'_, AppState>) -> Result<Vec<ReelTrip>, String> {
+    use std::collections::HashMap;
+    let conn = state.db.lock().unwrap();
+    let (_, _, found) = compute_trips(&conn)?;
+    let mut trips: Vec<trips::Trip> = found
+        .into_iter()
+        .filter(|t| year.map_or(true, |y| t.start_date.get(..4) == Some(y.to_string().as_str())))
+        .collect();
+    trips.sort_by_key(|t| t.start_ts);
+    if trips.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    // Every photo of every trip in one query, images only.
+    conn.execute_batch("CREATE TEMP TABLE IF NOT EXISTS reel_ids(id INTEGER PRIMARY KEY); DELETE FROM reel_ids;")
+        .map_err(e2s)?;
+    {
+        let mut ins = conn.prepare("INSERT OR IGNORE INTO reel_ids(id) VALUES (?1)").map_err(e2s)?;
+        for t in &trips {
+            for id in t.ids.iter().chain(std::iter::once(&t.cover_id)) {
+                ins.execute([id]).map_err(e2s)?;
+            }
+        }
+    }
+    let sql = format!(
+        "SELECT {ASSET_COLS}, place_city, place_country FROM assets
+         WHERE id IN (SELECT id FROM reel_ids) AND kind = 'image'"
+    );
+    let by_id: HashMap<i64, SlideshowItem> = run_query(&conn, &sql, &[], |r| {
+        Ok(SlideshowItem {
+            asset: map_asset(r)?,
+            people: Vec::new(),
+            place: place_label(r.get(12)?, r.get(13)?),
+        })
+    })?
+    .into_iter()
+    .map(|it| (it.asset.id, it))
+    .collect();
+
+    let mut out: Vec<ReelTrip> = Vec::with_capacity(trips.len());
+    for t in trips {
+        // `ids` is already in time order.
+        let pool: Vec<&SlideshowItem> = t.ids.iter().filter_map(|id| by_id.get(id)).collect();
+        let favs: Vec<bool> = pool.iter().map(|it| it.asset.favorite).collect();
+        let photos = travel::pick_spread(&favs, REEL_PER_TRIP)
+            .into_iter()
+            .map(|i| SlideshowItem { asset: pool[i].asset.clone(), people: Vec::new(), place: pool[i].place.clone() })
+            .collect();
+        out.push(ReelTrip {
+            cover: by_id.get(&t.cover_id).map(|c| c.asset.clone()),
+            id: t.id,
+            name: t.name,
+            start_date: t.start_date,
+            end_date: t.end_date,
+            nights: t.nights,
+            km: t.km_ground + t.km_air,
+            count: t.count,
+            countries: t.countries,
+            photos,
+        });
+    }
+    for t in &mut out {
+        attach_people(&conn, &mut t.photos)?;
+    }
+    Ok(out)
+}
+
+/// Write a PNG the page drew (the share card) to where the user chose.
+#[tauri::command]
+async fn save_png(path: String, data: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(e2s)?;
+    if !bytes.starts_with(b"\x89PNG") {
+        return Err("Not a PNG image".into());
+    }
+    std::fs::write(&path, bytes).map_err(e2s)
+}
+
 /// A trip's photos and videos: the located ones that make it up, plus
 /// camera shots without a location taken while it was on.
 #[tauri::command]
@@ -2562,6 +2668,14 @@ fn main() {
                 true,
                 Some("CmdOrCtrl+,"),
             )?;
+            let hide_item = MenuItem::with_id(
+                app,
+                "hide-photos",
+                "Hide Photos",
+                true,
+                Some("CmdOrCtrl+Shift+H"),
+            )?;
+            let view_menu = Submenu::with_items(app, "View", true, &[&hide_item])?;
             let app_menu = Submenu::with_items(
                 app,
                 "App",
@@ -2599,7 +2713,7 @@ fn main() {
                     &PredefinedMenuItem::select_all(app, None)?,
                 ],
             )?;
-            let menu = Menu::with_items(app, &[&app_menu, &file_menu, &edit_menu])?;
+            let menu = Menu::with_items(app, &[&app_menu, &file_menu, &edit_menu, &view_menu])?;
             app.set_menu(menu)?;
 
             let conn = db::open(&db_path).expect("failed to open index db");
@@ -2657,6 +2771,9 @@ fn main() {
             }
             "settings" => {
                 let _ = app.emit("menu-settings", ());
+            }
+            "hide-photos" => {
+                let _ = app.emit("menu-hide-photos", ());
             }
             _ => {}
         })
@@ -2716,6 +2833,8 @@ fn main() {
             list_trip_assets,
             set_home,
             get_travel,
+            get_year_reel,
+            save_png,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

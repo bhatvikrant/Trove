@@ -23,6 +23,7 @@ import type {
   Places,
   QuickLocations,
   RecentFolder,
+  ReelTrip,
   SavedSpecialDate,
   SearchResult,
   Settings,
@@ -79,6 +80,11 @@ export async function onMenuOpenFolder(cb: () => void): Promise<UnlistenFn> {
 /** Subscribe to the Settings… (⌘,) menu action. */
 export async function onMenuSettings(cb: () => void): Promise<UnlistenFn> {
   return listen("menu-settings", () => cb());
+}
+
+/** View ▸ Hide Photos (⇧⌘H). */
+export async function onMenuHidePhotos(cb: () => void): Promise<UnlistenFn> {
+  return listen("menu-hide-photos", () => cb());
 }
 
 /** Read app settings. */
@@ -219,6 +225,16 @@ export async function listTripAssets(id: string): Promise<Asset[]> {
 /** Set home, or pass nulls to go back to guessing it from the photos. */
 export async function getTravel(year: number | null): Promise<TravelOverview> {
   return invoke<TravelOverview>("get_travel", { year });
+}
+
+/** The trips of a year, oldest first, with a few photos each, for Play My Year. */
+export async function getYearReel(year: number | null): Promise<ReelTrip[]> {
+  return invoke<ReelTrip[]>("get_year_reel", { year });
+}
+
+/** Write a base64 PNG (the share card) to `path`. */
+export async function savePng(path: string, data: string): Promise<void> {
+  return invoke("save_png", { path, data });
 }
 
 export async function setHome(lat: number | null, lon: number | null): Promise<void> {

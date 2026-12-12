@@ -17,7 +17,8 @@ import { activeFacetCount } from "./components/FiltersMenu";
 import { PlacesMap } from "./components/PlacesMap";
 import { SettingsModal } from "./components/SettingsModal";
 import { SlideshowSetup } from "./components/SlideshowSetup";
-import { SlideshowPlayer } from "./components/SlideshowPlayer";
+import { SlideshowPlayer, type PlayerItem } from "./components/SlideshowPlayer";
+import { REEL_CONFIG } from "./yearReel";
 import { OccasionsView } from "./components/OccasionsView";
 import { TripsView } from "./components/TripsView";
 import { TravelView } from "./components/TravelView";
@@ -52,6 +53,7 @@ import {
   onIndexProgress,
   onMenuOpenFolder,
   onMenuSettings,
+  onMenuHidePhotos,
   onVisionProgress,
   openInFinder,
   pickFolder,
@@ -83,7 +85,6 @@ import {
   type TripsOverview,
   type SearchResult,
   type SlideshowConfig,
-  type SlideshowItem,
   type View,
   type VisionProgress,
 } from "./types";
@@ -256,7 +257,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [slideshowSetup, setSlideshowSetup] = useState(false);
-  const [slideshow, setSlideshow] = useState<{ items: SlideshowItem[]; config: SlideshowConfig } | null>(null);
+  const [slideshow, setSlideshow] = useState<{ items: PlayerItem[]; config: SlideshowConfig } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
   const gridRef = useRef<PhotoGridHandle>(null);
@@ -736,6 +737,9 @@ export default function App() {
     }
   }, []);
 
+  // Play My Year: the Travel page hands over ready-made slides.
+  const playYear = useCallback((items: PlayerItem[]) => setSlideshow({ items, config: REEL_CONFIG }), []);
+
   const handleStartSlideshow = useCallback(async (config: SlideshowConfig) => {
     try {
       const items = await listSlideshowAssets(config);
@@ -934,6 +938,41 @@ export default function App() {
     setDups(null);
     setDeleted(null);
   }, []);
+
+  // Hide Photos: blur every photo and video, for screen sharing and recordings.
+  // Remembered across launches, so a recording never starts with them showing.
+  const [photosHidden, setPhotosHidden] = useState(() => localStorage.getItem("trove.hidePhotos") === "1");
+  useEffect(() => {
+    document.documentElement.classList.toggle("photos-hidden", photosHidden);
+    localStorage.setItem("trove.hidePhotos", photosHidden ? "1" : "0");
+  }, [photosHidden]);
+  const lastHideToggle = useRef(0);
+  const hiddenRef = useRef(photosHidden);
+  hiddenRef.current = photosHidden;
+  const togglePhotosHidden = useCallback(() => {
+    // The menu shortcut and the key handler can both see one press.
+    const now = performance.now();
+    if (now - lastHideToggle.current < 300) return;
+    lastHideToggle.current = now;
+    const next = !hiddenRef.current;
+    setPhotosHidden(next);
+    showToast(next ? "Photos hidden. ⇧⌘H shows them again." : "Photos showing");
+  }, []);
+  useEffect(() => {
+    let un: (() => void) | undefined;
+    onMenuHidePhotos(togglePhotosHidden).then((fn) => (un = fn));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        togglePhotosHidden();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      un?.();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [togglePhotosHidden]);
 
   // ⌃⌘S toggles the sidebar, as in Photos.
   useEffect(() => {
@@ -1178,6 +1217,7 @@ export default function App() {
             dataVersion={dataVersion}
             onOpenAsset={(a, from, list) => openViewer(a, from, list)}
             onOpenTrip={(id, name) => goTo({ id: "trip", tripId: id, name })}
+            onPlayYear={playYear}
           />
         );
       case "duplicates":
@@ -1251,6 +1291,8 @@ export default function App() {
                   filter={filtersApply ? filter : null}
                   onFilter={setFilter}
                   onSlideshow={() => setSlideshowSetup(true)}
+                  photosHidden={photosHidden}
+                  onTogglePhotosHidden={togglePhotosHidden}
                   search={query}
                   onSearch={setQuery}
                   actions={toolbarActions}

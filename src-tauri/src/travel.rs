@@ -344,6 +344,29 @@ pub fn stats(points: &[Point], trips: &[Trip], home: Option<&Home>, year: Option
     Stats { years, totals, highest, farthest, longest_day, top_place, golden, visited, glows, routes }
 }
 
+/// Which of a trip's photos to show in Play My Year: at most `n`, favourites
+/// first, the rest spread evenly through the trip so one busy hour doesn't
+/// take every slot. `items` is `(is_favourite)` in time order; the answer is
+/// indices into it, in time order.
+pub fn pick_spread(favourite: &[bool], n: usize) -> Vec<usize> {
+    if favourite.len() <= n {
+        return (0..favourite.len()).collect();
+    }
+    let spread = |pool: &[usize], k: usize| -> Vec<usize> {
+        if pool.len() <= k {
+            return pool.to_vec();
+        }
+        // The middle of each of k equal slices.
+        (0..k).map(|i| pool[(2 * i + 1) * pool.len() / (2 * k)]).collect()
+    };
+    let favs: Vec<usize> = (0..favourite.len()).filter(|&i| favourite[i]).collect();
+    let rest: Vec<usize> = (0..favourite.len()).filter(|&i| !favourite[i]).collect();
+    let mut out = spread(&favs, n);
+    out.extend(spread(&rest, n - out.len()));
+    out.sort_unstable();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,5 +388,23 @@ mod tests {
         let r = known_regions().get("IN").unwrap();
         assert!(r.contains(&"Maharashtra") && r.contains(&"Kerala"));
         assert!(r.len() >= 30);
+    }
+
+    #[test]
+    fn picks_favourites_then_spreads_the_rest() {
+        // Short trips keep everything.
+        assert_eq!(pick_spread(&[false, true, false], 8), vec![0, 1, 2]);
+        // 20 photos, two favourites: both stay, the other six are spread out.
+        let mut fav = vec![false; 20];
+        fav[3] = true;
+        fav[17] = true;
+        let got = pick_spread(&fav, 8);
+        assert_eq!(got.len(), 8);
+        assert!(got.contains(&3) && got.contains(&17));
+        assert!(got.windows(2).all(|w| w[0] < w[1]));
+        assert!(got[0] <= 2 && *got.last().unwrap() >= 15, "spread across the trip: {got:?}");
+        // More favourites than slots: spread among the favourites only.
+        let got = pick_spread(&[true; 30], 4);
+        assert_eq!(got, vec![3, 11, 18, 26]);
     }
 }

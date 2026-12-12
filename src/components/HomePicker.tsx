@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useModalFocus } from "../useModalFocus";
 import type { Places, TripHome } from "../types";
 import { Icon } from "./Icons";
 import { PlacesMap } from "./PlacesMap";
@@ -20,8 +21,6 @@ interface Props {
 export function HomePicker({ home, places, onPick, onReset, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState("");
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
 
   const cities = useMemo(() => {
     const out: { label: string; lat: number; lon: number; count: number }[] = [];
@@ -32,35 +31,7 @@ export function HomePicker({ home, places, onPick, onReset, onClose }: Props) {
     return (needle ? out.filter((c) => c.label.toLowerCase().includes(needle)) : out).slice(0, 40);
   }, [places, q]);
 
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input")?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        closeRef.current();
-        return;
-      }
-      // Keep Tab inside the dialog.
-      if (e.key !== "Tab" || !ref.current) return;
-      const f = ref.current.querySelectorAll<HTMLElement>('input, button:not(:disabled), [tabindex]:not([tabindex="-1"])');
-      if (!f.length) return;
-      const first = f[0];
-      const last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      prev?.focus?.();
-    };
-  }, []);
+  useModalFocus(ref, onClose, "input");
 
   return (
     <div className="modal-overlay" onClick={onClose}>

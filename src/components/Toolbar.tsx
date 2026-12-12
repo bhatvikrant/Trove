@@ -30,6 +30,9 @@ interface Props {
   filter: AssetFilter | null;
   onFilter: (f: AssetFilter) => void;
   onSlideshow: () => void;
+  /** Whether every photo is blurred, for screen sharing and recordings. */
+  photosHidden: boolean;
+  onTogglePhotosHidden: () => void;
   search: string;
   onSearch: (q: string) => void;
   /** Buttons particular to a view (Duplicates, Recently Deleted). */
@@ -50,6 +53,8 @@ export function Toolbar({
   filter,
   onFilter,
   onSlideshow,
+  photosHidden,
+  onTogglePhotosHidden,
   search,
   onSearch,
   actions,
@@ -177,6 +182,16 @@ export function Toolbar({
           />
         </>
       )}
+
+      <button
+        className={`tb-btn${photosHidden ? " on" : ""}`}
+        onClick={onTogglePhotosHidden}
+        title={photosHidden ? "Show Photos (⇧⌘H)" : "Hide Photos for screen sharing (⇧⌘H)"}
+        aria-label="Hide photos"
+        aria-pressed={photosHidden}
+      >
+        <Icon name="eyeOff" size={15} />
+      </button>
 
       <button className="tb-btn" onClick={onSlideshow} title="Slideshow" aria-label="Slideshow">
         <Icon name="play" size={15} />

@@ -54,7 +54,9 @@ export type IconName =
   | "pin"
   | "suitcase"
   | "plane"
-  | "mountain";
+  | "mountain"
+  | "eyeOff"
+  | "share";
 
 const PATHS: Record<IconName, JSX.Element> = {
   library: (
@@ -237,6 +239,16 @@ const PATHS: Record<IconName, JSX.Element> = {
     </>
   ),
   download: <path d="M12 4.5v10m0 0-4-4m4 4 4-4M5 19.5h14" />,
+  eyeOff: (
+    <>
+      <path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6Z" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="m4.5 4.5 15 15" />
+    </>
+  ),
+  share: (
+    <path d="M12 14.5V4m0 0L8.5 7.5M12 4l3.5 3.5M8 10.5H7a2 2 0 0 0-2 2v5.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5a2 2 0 0 0-2-2h-1" />
+  ),
   file: (
     <>
       <path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />

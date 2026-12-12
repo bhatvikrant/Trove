@@ -8,7 +8,7 @@
  * real CC0 photos (docs/screenshots/CREDITS.md), served from `demo/NN.jpg` in
  * the build folder. See docs/contributing.md for how the screenshots are made.
  */
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type { Asset, AssetFilter, DeletedItem, Kind } from "./types";
 
@@ -602,6 +602,33 @@ const tripAssets = (id: string) => {
   });
 };
 
+// Play My Year: oldest trip first, up to 8 spread-out photos each.
+const mockReel = (year: number | null) =>
+  mockTrips()
+    .filter((t) => year === null || Number(t.startDate.slice(0, 4)) === year)
+    .sort((a, b) => a.startTs - b.startTs)
+    .map((t) => {
+      const all = tripAssets(t.id);
+      const step = Math.max(1, all.length / 8);
+      const photos = Array.from({ length: Math.min(8, all.length) }, (_, i) => all[Math.floor(i * step)]).map((a) => ({
+        ...a,
+        people: [],
+        place: t.cities[0] ? `${t.cities[0]}, ${t.countries[0]}` : null,
+      }));
+      return {
+        id: t.id,
+        name: t.name,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        nights: t.nights,
+        km: t.kmGround + t.kmAir,
+        count: t.count,
+        countries: t.countries,
+        cover: all[0] ?? null,
+        photos,
+      };
+    });
+
 const handlers: Record<string, (a: Args) => unknown> = {
   get_recent_folders: () => recents,
   remove_recent: () => null,
@@ -735,6 +762,8 @@ const handlers: Record<string, (a: Args) => unknown> = {
   get_trip: ({ id }) => mockTrips().find((t) => t.id === id) ?? null,
   get_travel: ({ year }) => mockTravel(year === null || year === undefined ? null : Number(year)),
   list_trip_assets: ({ id }) => tripAssets(String(id)),
+  get_year_reel: ({ year }) => mockReel(year === null || year === undefined ? null : Number(year)),
+  save_png: () => null,
   set_home: ({ lat, lon }) => {
     mockHome = lat === null ? null : { lat: Number(lat), lon: Number(lon) };
     return null;
@@ -749,10 +778,14 @@ const handlers: Record<string, (a: Args) => unknown> = {
   cancel_indexing: () => null,
 };
 
+// The slideshow asks for the current window (to go full screen).
+mockWindows("main");
+
 mockIPC(
   (cmd, args) => {
     const h = handlers[cmd];
     if (h) return h(args);
+    if (cmd === "plugin:dialog|save") return "/Users/demo/Desktop/Trove share card.png";
     if (cmd.startsWith("plugin:dialog|")) return true;
     if (cmd.startsWith("plugin:window|") || cmd.startsWith("plugin:webview|")) return false;
     console.warn("[mock] unhandled", cmd, args);

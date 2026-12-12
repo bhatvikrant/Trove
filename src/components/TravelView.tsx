@@ -1,11 +1,15 @@
 import { Component, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { getTravel } from "../api";
+import { getTravel, getYearReel } from "../api";
 import nightUrl from "../assets/night-earth.jpg";
 import type { Asset, CountryVisit, GlobeGlow, TravelOverview } from "../types";
 import { dateRange, plural } from "../tripFormat";
 import { AssetThumb } from "./AssetThumb";
 import { Icon } from "./Icons";
 import { Segmented } from "./Segmented";
+import { ShareCard } from "./ShareCard";
+import type { PlayerItem } from "./SlideshowPlayer";
+import { buildReel } from "../yearReel";
+import { showToast } from "../toast";
 import type { GlobeFocus } from "./NightGlobe";
 
 const NightGlobe = lazy(() => import("./NightGlobe"));
@@ -41,7 +45,7 @@ function FlatNight({ glows }: { glows: GlobeGlow[] }) {
   return (
     <div className="flat-night">
       <div className="flat-night-map">
-        <img src={nightUrl} alt="" draggable={false} />
+        <img src={nightUrl} alt="" draggable={false} data-chrome />
         {glows.map((g, i) => (
           <span
             key={i}
@@ -64,10 +68,16 @@ const GlobeStage = memo(function GlobeStage({
   data,
   year,
   onYear,
+  onShare,
+  onPlayYear,
+  reelLoading,
 }: {
   data: TravelOverview;
   year: number | null;
   onYear: (y: number | null) => void;
+  onShare: () => void;
+  onPlayYear: () => void;
+  reelLoading: boolean;
 }) {
   const { totals, glows, routes, home } = data;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -245,12 +255,31 @@ const GlobeStage = memo(function GlobeStage({
           </button>
         </div>
       ) : (
-        span &&
         glows.length > 0 && (
-          <button className="travel-replay-btn travel-play" onClick={play}>
-            <Icon name="play" size={11} />
-            Replay {year ?? "All Time"}
-          </button>
+          <div className="travel-actions">
+            {span && (
+              <button className="travel-replay-btn" onClick={play} title="Replay the year on the globe">
+                <Icon name="globe" size={13} />
+                <span className="travel-btn-label">Replay</span>
+              </button>
+            )}
+            <button className="travel-replay-btn" onClick={onShare} title="A poster of the year to save and post">
+              <Icon name="share" size={13} />
+              <span className="travel-btn-label">Share Card</span>
+            </button>
+            {totals.trips > 0 && (
+              <button
+                className="travel-replay-btn primary"
+                onClick={onPlayYear}
+                disabled={reelLoading}
+                aria-busy={reelLoading}
+                title="Every trip, full screen: made for screen recording"
+              >
+                <Icon name="play" size={11} />
+                {year ? `Play ${year}` : "Play My Travels"}
+              </button>
+            )}
+          </div>
         )
       )}
 
@@ -357,15 +386,38 @@ export function TravelView({
   dataVersion,
   onOpenAsset,
   onOpenTrip,
+  onPlayYear,
 }: {
   dataVersion: number;
   onOpenAsset: (a: Asset, from: DOMRect | null, list: Asset[]) => void;
   onOpenTrip: (id: string, name: string) => void;
+  /** Play these slides full screen. */
+  onPlayYear: (items: PlayerItem[]) => void;
 }) {
   const [year, setYear] = useState<number | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [reelLoading, setReelLoading] = useState(false);
   const [data, setData] = useState<TravelOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const openShare = useCallback(() => setSharing(true), []);
+  const closeShare = useCallback(() => setSharing(false), []);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const playYear = useCallback(async () => {
+    const d = dataRef.current;
+    if (!d) return;
+    setReelLoading(true);
+    try {
+      const trips = await getYearReel(year);
+      if (!trips.length) showToast(year ? `No trips in ${year} to play` : "No trips to play");
+      else onPlayYear(buildReel(trips, d, year));
+    } catch (e) {
+      showToast(`Couldn’t gather the photos: ${String(e)}`, { kind: "error" });
+    } finally {
+      setReelLoading(false);
+    }
+  }, [year, onPlayYear]);
 
   useEffect(() => {
     let alive = true;
@@ -410,7 +462,15 @@ export function TravelView({
 
   return (
     <div className="travel-view">
-      <GlobeStage data={data} year={year} onYear={setYear} />
+      <GlobeStage
+        data={data}
+        year={year}
+        onYear={setYear}
+        onShare={openShare}
+        onPlayYear={playYear}
+        reelLoading={reelLoading}
+      />
+      {sharing && <ShareCard data={data} year={year} onClose={closeShare} />}
 
       <div className="travel-body">
         {(highest || farthest || busiestDay || longestDay || topPlace || golden) && (

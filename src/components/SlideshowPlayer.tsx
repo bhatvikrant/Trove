@@ -29,15 +29,29 @@ function fmtDate(unix: number): string {
   });
 }
 
+/** Words shown full screen over a photo: a chapter title in Play My Year. */
+export interface TitleCard {
+  eyebrow: string;
+  heading: string;
+  meta?: string;
+}
+
+/** A slide: a photo, video or file, or a title card over a (dimmed) photo. */
+export type PlayerItem = SlideshowItem & {
+  title?: TitleCard;
+  /** Seconds to stay on this slide, instead of the show's duration. */
+  hold?: number;
+};
+
 interface Slide {
-  item: SlideshowItem;
+  item: PlayerItem;
   url: string; // image url (empty for non-images)
   idx: number;
   kb: number; // ken-burns variant
 }
 
 interface Props {
-  items: SlideshowItem[];
+  items: PlayerItem[];
   config: SlideshowConfig;
   onClose: () => void;
 }
@@ -82,7 +96,7 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
       if (!item) return;
       idxRef.current = nextIdx;
       setIdx(nextIdx);
-      const url = item.kind === "image" ? await imageUrl(item.path) : "";
+      const url = item.kind === "image" && item.path ? await imageUrl(item.path) : "";
       const slide: Slide = { item, url, idx: nextIdx, kb: nextIdx % 4 };
       setPrev(curRef.current);
       setCur(slide);
@@ -127,10 +141,10 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     if (!playing || !cur) return;
     const k = cur.item.kind;
-    if (k === "video" || k === "audio") return; // handled by onEnded
+    if (!cur.item.title && (k === "video" || k === "audio")) return; // handled by onEnded
     advanceTimer.current = window.setTimeout(
       () => go(1),
-      Math.max(1, config.durationSec) * 1000
+      Math.max(1, cur.item.hold ?? config.durationSec) * 1000
     );
     return () => {
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
@@ -177,6 +191,29 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
       config.kenBurns && !reduceMotion.current && item.kind === "image"
         ? ` kb kb${kb}`
         : "";
+    const layerStyle = {
+      transition: fade > 0 ? `opacity ${fade}ms ease` : "none",
+      opacity: entering ? 1 : 0,
+    };
+    if (item.title) {
+      return (
+        <div key={slide.idx} className={`ss-layer reel-card${entering ? " entering" : ""}`} style={layerStyle}>
+          {url && (
+            <img
+              className={`ss-media reel-cover${kbClass}`}
+              src={url}
+              alt=""
+              style={{ animationDuration: `${(item.hold ?? config.durationSec) + 2}s` }}
+            />
+          )}
+          <div className="reel-title">
+            <p className="reel-eyebrow">{item.title.eyebrow}</p>
+            <h2 className="reel-heading">{item.title.heading}</h2>
+            {item.title.meta && <p className="reel-meta">{item.title.meta}</p>}
+          </div>
+        </div>
+      );
+    }
     return (
       <div
         key={slide.idx}
@@ -235,7 +272,7 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
         {cur && renderSlide(cur, true)}
       </div>
 
-      {config.captions && cur && (
+      {config.captions && cur && !cur.item.title && (
         <div className={`ss-caption${controls ? "" : " dim"}`}>
           <div className="ss-cap-date">{fmtDate(cur.item.captureTs)}</div>
           <div className="ss-cap-meta">

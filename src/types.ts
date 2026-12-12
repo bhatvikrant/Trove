@@ -547,3 +547,17 @@ export interface TravelOverview {
   /** The photos the records point at. */
   assets: Asset[];
 }
+
+/** One trip in Play My Year: what its title card says and the photos after it. */
+export interface ReelTrip {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  nights: number;
+  km: number;
+  count: number;
+  countries: string[];
+  cover: Asset | null;
+  photos: SlideshowItem[];
+}
