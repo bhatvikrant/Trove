@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { assetUrl, getPreview } from "../api";
 import type { SlideshowConfig, SlideshowItem } from "../types";
@@ -48,6 +48,7 @@ interface Slide {
   url: string; // image url (empty for non-images)
   idx: number;
   kb: number; // ken-burns variant
+  seq: number; // unique per showing, so a looping single slide never shares a key
 }
 
 interface Props {
@@ -69,6 +70,7 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
   curRef.current = cur;
   const advanceTimer = useRef<number | null>(null);
   const fadeTimer = useRef<number | null>(null);
+  const seqRef = useRef(0);
   const idleTimer = useRef<number | null>(null);
   const reduceMotion = useRef(
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
@@ -97,7 +99,7 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
       idxRef.current = nextIdx;
       setIdx(nextIdx);
       const url = item.kind === "image" && item.path ? await imageUrl(item.path) : "";
-      const slide: Slide = { item, url, idx: nextIdx, kb: nextIdx % 4 };
+      const slide: Slide = { item, url, idx: nextIdx, kb: nextIdx % 4, seq: ++seqRef.current };
       setPrev(curRef.current);
       setCur(slide);
       // Preload the next image.
@@ -191,13 +193,20 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
       config.kenBurns && !reduceMotion.current && item.kind === "image"
         ? ` kb kb${kb}`
         : "";
-    const layerStyle = {
-      transition: fade > 0 ? `opacity ${fade}ms ease` : "none",
-      opacity: entering ? 1 : 0,
-    };
+    // A real crossfade: the new slide mounts on top, so it has to fade in itself
+    // (a transition can't run on first paint). The old one underneath gives way
+    // late, so the picture doesn't dip through black halfway.
+    const layerStyle: CSSProperties =
+      fade <= 0
+        ? { opacity: entering ? 1 : 0 }
+        : entering
+          ? // Fill backwards only: once in, the plain opacity 1 holds, so the
+            // exit transition has a value of its own to fade from.
+            { opacity: 1, animation: `ss-in ${fade}ms ease backwards` }
+          : { opacity: 0, transition: `opacity ${fade}ms cubic-bezier(0.55, 0, 1, 0.45)` };
     if (item.title) {
       return (
-        <div key={slide.idx} className={`ss-layer reel-card${entering ? " entering" : ""}`} style={layerStyle}>
+        <div key={slide.seq} className={`ss-layer reel-card${entering ? " entering" : ""}`} style={layerStyle}>
           {url && (
             <img
               className={`ss-media reel-cover${kbClass}`}
@@ -216,12 +225,9 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
     }
     return (
       <div
-        key={slide.idx}
+        key={slide.seq}
         className={`ss-layer${entering ? " entering" : ""}`}
-        style={{
-          transition: fade > 0 ? `opacity ${fade}ms ease` : "none",
-          opacity: entering ? 1 : 0,
-        }}
+        style={layerStyle}
       >
         {item.kind === "image" && (
           <img
@@ -268,8 +274,9 @@ export function SlideshowPlayer({ items, config, onClose }: Props) {
       onClick={poke}
     >
       <div className="ss-stage">
-        {prev && renderSlide(prev, false)}
-        {cur && renderSlide(cur, true)}
+        {/* One keyed list, not two slots: the slide that was showing keeps its
+            element when it becomes `prev`, so its fade-out (and pan) carry on. */}
+        {[prev, cur].map((s) => s && renderSlide(s, s === cur))}
       </div>
 
       {config.captions && cur && !cur.item.title && (

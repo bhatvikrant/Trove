@@ -2315,6 +2315,13 @@ body.dragging-face * {
   color: rgba(255, 255, 255, 0.8);
 }
 
+/* Slides fade in on top of the one they replace. */
+@keyframes ss-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Ken Burns — a slow pan/zoom on photos; 4 variants for variety. */
 .ss-media.kb {
   animation-timing-function: ease-out;
@@ -4905,29 +4912,38 @@ button.record {
   color: rgb(255 255 255 / 0.8);
   font-variant-numeric: tabular-nums;
 }
-/* The words arrive just after the photo: a short rise, most important first. */
-.reel-card.entering .reel-title > * {
-  animation: reel-rise 700ms var(--ease-out) both;
+/* The words arrive once the cover has mostly landed, the trip name first and
+   furthest. Not tied to .entering: a card mounts once, and dropping the
+   animation when it starts to leave would snap half-risen text into place. */
+.reel-card .reel-heading {
+  --rise: 14px;
+  animation: reel-rise 700ms var(--ease-out) 200ms both;
 }
-.reel-card.entering .reel-heading {
-  animation-delay: 80ms;
+.reel-card .reel-eyebrow {
+  --rise: 8px;
+  animation: reel-rise 700ms var(--ease-out) 260ms both;
 }
-.reel-card.entering .reel-meta {
-  animation-delay: 200ms;
+.reel-card .reel-meta {
+  animation: reel-fade 500ms ease 340ms both;
 }
 @keyframes reel-rise {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(var(--rise));
+  }
+}
+@keyframes reel-fade {
+  from {
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .reel-card.entering .reel-title > * {
+  .reel-card .reel-title > * {
     animation: reel-fade 400ms ease both;
   }
-  @keyframes reel-fade {
-    from {
-      opacity: 0;
-    }
-  }
+}
+
+/* Panning a heavily blurred photo shows nothing and is costly to redraw. */
+:root.photos-hidden .ss-media.kb {
+  animation: none;
 }
