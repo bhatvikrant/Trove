@@ -35,6 +35,16 @@ tokenizers = { version = "0.21", default-features = false, features = ["fancy-re
 tauri-plugin-updater = "~2.10"
 # Relaunch after an update is installed.
 tauri-plugin-process = "~2.3"
+# Organize: renamex_np (rename without overwriting) and F_NOCACHE (read a
+# copy back from the disk, not the cache, when checking it).
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Organize moves originals to the Trash through NSFileManager, which returns
+# where the item went, so Trove can put it back. Same versions the trash
+# crate already builds.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
 [profile.release]
 codegen-units = 1
