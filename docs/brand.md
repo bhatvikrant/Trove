@@ -3,7 +3,10 @@
 Trove's logo is **Snapshot**: an instant print taped to a night-blue tile. The photo on the print shows a keyhole with a sunset behind it, and "trove" is handwritten on the print's bottom edge.
 
 - `app-icon.svg` is the master. `node scripts/gen-icon.mjs` renders it to `app-icon.png` with headless Chrome, and `npx tauri icon app-icon.png` makes every platform size in `src-tauri/icons/`.
-- The welcome screen (`src/components/EmptyState.tsx`) shows `app-icon.svg` itself, so the app and the Dock can't drift apart.
+- The welcome screen (`src/components/EmptyState.tsx`) and the browser favicon use `app-icon.svg` itself, so they can't drift from the Dock.
+- The share card (`src/shareCard.ts`) signs its footer with `src-tauri/icons/128x128@2x.png`. It uses the PNG because an SVG drawn to a canvas can taint it in older WebKit, which would break saving the card.
+- `docs/social-preview.png` is the repo's GitHub social preview, rendered from `scripts/social-preview.html` by the same script. GitHub has no API for it: upload it under Settings → General → Social preview.
+- The README's "offline & private" badge uses the tile navy, `#1A3453`.
 - The artwork sits on the macOS icon grid: a 100-unit canvas with the tile at 10–90, corner radius 18. The PNG has the drop shadow baked in, as macOS icons do.
 - The handwriting is Bradley Hand Bold converted to outlines, so it doesn't depend on any font being installed.
 

@@ -5,6 +5,8 @@
  * 40 km of home is drawn, so the card never shows where you live.
  */
 import nightUrl from "./assets/night-earth.jpg";
+// The PNG, not app-icon.svg: an SVG drawn to a canvas can taint it in older WebKit, which would break saving the card.
+import iconUrl from "../src-tauri/icons/128x128@2x.png";
 import type { GlobeRoute, TravelOverview } from "./types";
 
 export const CARD_W = 1080;
@@ -18,18 +20,22 @@ const DIM = "rgba(244, 241, 234, 0.58)";
 const AMBER = "#ffbf69";
 const MAP = { x: 60, y: 360, w: 960, h: 920, r: 36 };
 
-let night: Promise<HTMLImageElement> | null = null;
-function nightImage() {
-  night ??= new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => {
-      night = null;
-      reject(new Error("night image"));
-    };
-    img.src = nightUrl;
-  });
-  return night;
+const images = new Map<string, Promise<HTMLImageElement>>();
+function loadImage(url: string) {
+  let p = images.get(url);
+  if (!p) {
+    p = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => {
+        images.delete(url);
+        reject(new Error(`image ${url}`));
+      };
+      img.src = url;
+    });
+    images.set(url, p);
+  }
+  return p;
 }
 
 function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -105,7 +111,7 @@ export async function drawShareCard(canvas: HTMLCanvasElement, { data, year }: C
   canvas.width = CARD_W;
   canvas.height = CARD_H;
   const g = canvas.getContext("2d")!;
-  const img = await nightImage();
+  const [img, icon] = await Promise.all([loadImage(nightUrl), loadImage(iconUrl)]);
   const home = data.home;
   const away = (p: { lat: number; lon: number }) => !home || km(p, home) > HOME_KM;
 
@@ -273,7 +279,11 @@ export async function drawShareCard(canvas: HTMLCanvasElement, { data, year }: C
     tracked(g, label.toUpperCase(), x, y + 172, 0.12);
   });
 
-  // Footer.
+  // Footer, signed with the app icon. Its tile is the middle 80% of the image,
+  // placed so it ends where the stat columns end and centres on the footer line.
+  const ICON = 72;
+  const right = 72 + 480 + 420;
+  g.drawImage(icon, right - ICON * 0.9, 1848 - ICON / 2, ICON, ICON);
   g.fillStyle = "rgba(244, 241, 234, 0.4)";
   g.font = `500 24px ${FONT}`;
   tracked(g, `${fmt(t.located)} photos · made on my Mac with Trove · nothing uploaded`, 72, 1856, 0.02);

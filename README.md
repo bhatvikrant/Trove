@@ -15,7 +15,7 @@ Point it at any folder or SSD. It indexes everything recursively into a Photos-s
   <img alt="React" src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" />
-  <img alt="Offline & private" src="https://img.shields.io/badge/100%25-offline%20%26%20private-6E56CF" />
+  <img alt="Offline & private" src="https://img.shields.io/badge/100%25-offline%20%26%20private-1A3453" />
 </p>
 
 <p>
