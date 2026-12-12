@@ -648,6 +648,15 @@ fn run(
     // unchanged file, so it isn't re-analyzed here or on another machine. Then
     // reattach names to the restored clusters (in case no new media follows).
     crate::sidecar::restore_analysis(&mut conn, root);
+    // Then anything a subfolder or a folder above this one already analysed:
+    // opening a whole drive after one of its folders, or a folder after the
+    // whole drive, shouldn't analyse those photos twice. Their faces arrive
+    // ungrouped (group numbers are per folder), so group them now.
+    let reused = crate::sidecar::restore_related(&mut conn, root);
+    if reused > 0 {
+        eprintln!("reused analysis for {reused} photos from related folders");
+        cluster_faces(&mut conn)?;
+    }
     reattach_names(&conn)?;
 
     // Record the final asset count for this folder's recents entry.
@@ -786,6 +795,10 @@ fn enrich_vision(
         })
         .map(|v| v != "fast")
         .unwrap_or(true);
+    // Saved into the folder after every batch, not only when the run ends,
+    // so stopping halfway (or opening another folder) keeps what was done.
+    let save_root: Option<std::path::PathBuf> =
+        crate::sidecar::enabled(conn).then(|| std::path::PathBuf::from(&rep.root));
     let mut processed = 0i64;
     loop {
         if superseded(generation, my_gen) {
@@ -845,6 +858,10 @@ fn enrich_vision(
             }
         }
         tx.commit()?;
+        if let Some(root) = &save_root {
+            let ids: Vec<i64> = batch.iter().map(|(id, _)| *id).collect();
+            crate::sidecar::save_assets(conn, root, &ids);
+        }
         processed += batch.len() as i64;
         rep.vision(processed.min(total), total, false);
     }

@@ -208,13 +208,74 @@ pub fn restore_analysis(central: &mut Connection, root: &Path) -> usize {
     let Some(side) = open_analysis(root, false) else {
         return 0;
     };
+    restore_from(central, &side, root, true)
+}
+
+/// Restore analysis that another folder's sidecar already holds: a subfolder
+/// analysed on its own before this folder was opened, or a folder above this
+/// one that was analysed as a whole. Each sidecar is keyed relative to its own
+/// folder, so the same `size`+`mtime` check applies unchanged. Run after
+/// [`restore_analysis`], so this folder's own cache wins, and only for photos
+/// still waiting for analysis. Returns how many were restored.
+///
+/// Face groups are numbered per sidecar, so faces from another one come in
+/// ungrouped and are grouped again by the caller.
+pub fn restore_related(central: &mut Connection, root: &Path) -> usize {
+    let mut restored = 0;
+    for side_root in related_sidecars(central, root) {
+        if let Some(side) = open_analysis(&side_root, false) {
+            restored += restore_from(central, &side, &side_root, false);
+        }
+    }
+    restored
+}
+
+/// Folders above `root`, then folders inside it that hold photos still waiting
+/// for analysis, that have an analysis cache of their own. Shallowest first,
+/// so one big cache covers as much as it can before smaller ones are opened.
+fn related_sidecars(central: &Connection, root: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = root
+        .ancestors()
+        .skip(1)
+        .filter(|p| p.parent().is_some())
+        .filter(|p| analysis_file(p).is_file())
+        .map(Path::to_path_buf)
+        .collect();
+    found.reverse();
+
+    let pending: Vec<String> = central
+        .prepare("SELECT path FROM assets WHERE kind='image' AND vision_done=0")
+        .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(0)).map(|rows| rows.flatten().collect()))
+        .unwrap_or_default();
+    let mut dirs: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    for path in &pending {
+        // Every folder between the file and `root`. Once a folder is known,
+        // so are all the ones above it.
+        for dir in Path::new(path).ancestors().skip(1) {
+            if dir == root || !dir.starts_with(root) || !dirs.insert(dir.to_path_buf()) {
+                break;
+            }
+        }
+    }
+    let mut nested: Vec<PathBuf> = dirs.into_iter().filter(|d| analysis_file(d).is_file()).collect();
+    nested.sort_by_key(|d| (d.components().count(), d.clone()));
+    found.extend(nested);
+    found
+}
+
+/// Restore from one sidecar the analysis of photos under `side_root` that are
+/// still waiting for it. `keep_groups` keeps the sidecar's face group numbers,
+/// which only mean something in the folder that wrote them.
+fn restore_from(central: &mut Connection, side: &Connection, side_root: &Path, keep_groups: bool) -> usize {
+    let prefix = format!("{}/", side_root.to_string_lossy().trim_end_matches('/'));
     let candidates: Vec<(i64, String, i64, i64)> = {
-        let Ok(mut stmt) = central
-            .prepare("SELECT id,path,size,mtime FROM assets WHERE kind='image' AND vision_done=0")
-        else {
+        let Ok(mut stmt) = central.prepare(
+            "SELECT id,path,size,mtime FROM assets
+             WHERE kind='image' AND vision_done=0 AND substr(path,1,?1)=?2",
+        ) else {
             return 0;
         };
-        let Ok(rows) = stmt.query_map([], |r| {
+        let Ok(rows) = stmt.query_map(rusqlite::params![prefix.chars().count() as i64, prefix], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -239,7 +300,7 @@ pub fn restore_analysis(central: &mut Connection, root: &Path) -> usize {
     type Hit = (i64, Option<String>, Vec<String>, Vec<Face>, Option<Vec<u8>>);
     let mut hits: Vec<Hit> = Vec::new();
     for (id, path, size, mtime) in candidates {
-        let Some(relp) = rel(root, &path) else { continue };
+        let Some(relp) = rel(side_root, &path) else { continue };
         let hit: Option<(i64, i64, Option<String>)> = side
             .query_row("SELECT size,mtime,ocr FROM a WHERE path=?1", [&relp], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -313,6 +374,7 @@ pub fn restore_analysis(central: &mut Connection, root: &Path) -> usize {
             );
         }
         for (x, y, w, h, cluster, emb) in faces {
+            let cluster = if keep_groups { *cluster } else { None };
             let _ = tx.execute(
                 "INSERT INTO faces(asset_id,x,y,w,h,embedding,cluster_id) VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 rusqlite::params![id, x, y, w, h, emb, cluster],
@@ -370,63 +432,110 @@ pub fn export_analysis(central: &Connection, root: &Path) {
         return;
     }
     for (id, path, size, mtime, ocr) in &assets {
-        let Some(relp) = rel(root, path) else { continue };
-        let _ = tx.execute(
-            "INSERT OR REPLACE INTO a(path,size,mtime,ocr) VALUES(?1,?2,?3,?4)",
-            rusqlite::params![relp, size, mtime, ocr],
-        );
-        let labels: Vec<String> = central
-            .prepare("SELECT label FROM asset_labels WHERE asset_id=?1")
-            .and_then(|mut st| {
-                st.query_map([id], |r| r.get::<_, String>(0))
-                    .map(|rows| rows.flatten().collect())
-            })
-            .unwrap_or_default();
-        for l in labels {
-            let _ = tx.execute(
-                "INSERT INTO a_labels(path,label) VALUES(?1,?2)",
-                rusqlite::params![relp, l],
-            );
-        }
-        let faces: Vec<Face> = central
-            .prepare("SELECT x,y,w,h,cluster_id,embedding FROM faces WHERE asset_id=?1")
-            .and_then(|mut st| {
-                st.query_map([id], |r| {
-                    Ok((
-                        r.get(0)?,
-                        r.get(1)?,
-                        r.get(2)?,
-                        r.get(3)?,
-                        r.get(4)?,
-                        r.get(5)?,
-                    ))
-                })
-                .map(|rows| rows.flatten().collect())
-            })
-            .unwrap_or_default();
-        for (x, y, w, h, cluster, emb) in faces {
-            let _ = tx.execute(
-                "INSERT INTO a_faces(path,x,y,w,h,cluster,embedding) VALUES(?1,?2,?3,?4,?5,?6,?7)",
-                rusqlite::params![relp, x, y, w, h, cluster, emb],
-            );
-        }
-        // Stored with its model id, so a later build reading this sidecar can
-        // tell whether the vector still means anything to it.
-        let embedding: Option<(String, i64, Vec<u8>)> = central
-            .query_row(
-                "SELECT model,dim,vec FROM asset_embeddings WHERE asset_id=?1",
-                [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .ok();
-        if let Some((model, dim, vec)) = embedding {
-            let _ = tx.execute(
-                "INSERT OR REPLACE INTO a_embed(path,model,dim,vec) VALUES(?1,?2,?3,?4)",
-                rusqlite::params![relp, model, dim, vec],
-            );
-        }
+        write_asset(&tx, central, root, *id, path, *size, *mtime, ocr.as_deref());
     }
     let _ = tx.commit();
+}
+
+/// Write the analysis of just these assets into the sidecar, replacing what it
+/// held for them and leaving everything else. Called after each Vision batch,
+/// so a run that is stopped, or a folder switch that clears the index, keeps
+/// the analysis already done. Rows no longer in the index are skipped, so a
+/// switch racing this call can't take anything out of the sidecar.
+pub fn save_assets(central: &Connection, root: &Path, ids: &[i64]) {
+    if ids.is_empty() {
+        return;
+    }
+    let Some(mut side) = open_analysis(root, true) else {
+        return;
+    };
+    let Ok(tx) = side.transaction() else { return };
+    for id in ids {
+        let row: Option<(String, i64, i64, Option<String>)> = central
+            .query_row(
+                "SELECT path,size,mtime,ocr FROM assets WHERE id=?1 AND vision_done=1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .ok();
+        let Some((path, size, mtime, ocr)) = row else { continue };
+        let Some(relp) = rel(root, &path) else { continue };
+        for table in ["a_labels", "a_faces", "a_embed"] {
+            let _ = tx.execute(&format!("DELETE FROM {table} WHERE path=?1"), [&relp]);
+        }
+        write_asset(&tx, central, root, *id, &path, size, mtime, ocr.as_deref());
+    }
+    let _ = tx.commit();
+}
+
+/// One asset's analysis into the sidecar. Labels and faces are appended, so
+/// the caller clears them first.
+#[allow(clippy::too_many_arguments)]
+fn write_asset(
+    tx: &rusqlite::Transaction,
+    central: &Connection,
+    root: &Path,
+    id: i64,
+    path: &str,
+    size: i64,
+    mtime: i64,
+    ocr: Option<&str>,
+) {
+    let Some(relp) = rel(root, path) else { return };
+    let _ = tx.execute(
+        "INSERT OR REPLACE INTO a(path,size,mtime,ocr) VALUES(?1,?2,?3,?4)",
+        rusqlite::params![relp, size, mtime, ocr],
+    );
+    let labels: Vec<String> = central
+        .prepare("SELECT label FROM asset_labels WHERE asset_id=?1")
+        .and_then(|mut st| {
+            st.query_map([id], |r| r.get::<_, String>(0))
+                .map(|rows| rows.flatten().collect())
+        })
+        .unwrap_or_default();
+    for l in labels {
+        let _ = tx.execute(
+            "INSERT INTO a_labels(path,label) VALUES(?1,?2)",
+            rusqlite::params![relp, l],
+        );
+    }
+    let faces: Vec<Face> = central
+        .prepare("SELECT x,y,w,h,cluster_id,embedding FROM faces WHERE asset_id=?1")
+        .and_then(|mut st| {
+            st.query_map([id], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            })
+            .map(|rows| rows.flatten().collect())
+        })
+        .unwrap_or_default();
+    for (x, y, w, h, cluster, emb) in faces {
+        let _ = tx.execute(
+            "INSERT INTO a_faces(path,x,y,w,h,cluster,embedding) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            rusqlite::params![relp, x, y, w, h, cluster, emb],
+        );
+    }
+    // Stored with its model id, so a later build reading this sidecar can
+    // tell whether the vector still means anything to it.
+    let embedding: Option<(String, i64, Vec<u8>)> = central
+        .query_row(
+            "SELECT model,dim,vec FROM asset_embeddings WHERE asset_id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .ok();
+    if let Some((model, dim, vec)) = embedding {
+        let _ = tx.execute(
+            "INSERT OR REPLACE INTO a_embed(path,model,dim,vec) VALUES(?1,?2,?3,?4)",
+            rusqlite::params![relp, model, dim, vec],
+        );
+    }
 }
 
 #[cfg(test)]
@@ -546,6 +655,98 @@ mod tests {
         conn_b.execute("DELETE FROM faces", []).unwrap();
         assert_eq!(restore_analysis(&mut conn_b, &root), 0);
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// A folder analysed on its own lends its analysis to the drive above it,
+    /// and the drive's lends to a folder inside it. Faces come in ungrouped.
+    #[test]
+    fn related_folders_share_analysis() {
+        let tmp = std::env::temp_dir().join(format!("trove_sidecar_related_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let drive = tmp.join("drive");
+        let trip = drive.join("2019/Goa");
+        std::fs::create_dir_all(&trip).unwrap();
+        let in_trip = trip.join("beach.jpg").to_string_lossy().to_string();
+        let elsewhere = drive.join("2020/x.jpg").to_string_lossy().to_string();
+
+        // The trip folder was opened and analysed on its own.
+        let mut a = db::open(&tmp.join("a.sqlite")).unwrap();
+        let id = insert_asset(&a, &in_trip, 1000, 1, "sunset");
+        a.execute(
+            "INSERT INTO faces(asset_id,x,y,w,h,embedding,cluster_id) VALUES(?1,0.1,0.2,0.3,0.4,?2,7)",
+            rusqlite::params![id, vec![1u8, 2, 3, 4]],
+        )
+        .unwrap();
+        export_analysis(&a, &trip);
+
+        // Now the whole drive: its own cache has nothing, the trip's has one.
+        let mut b = db::open(&tmp.join("b.sqlite")).unwrap();
+        insert_asset(&b, &in_trip, 1000, 0, "");
+        insert_asset(&b, &elsewhere, 1000, 0, "");
+        assert_eq!(restore_analysis(&mut b, &drive), 0);
+        assert_eq!(related_sidecars(&b, &drive), vec![trip.clone()]);
+        assert_eq!(restore_related(&mut b, &drive), 1, "the trip's photo is reused");
+        let (done, ocr): (i64, String) = b
+            .query_row("SELECT vision_done,ocr FROM assets WHERE path=?1", [&in_trip], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((done, ocr.as_str()), (1, "sunset"));
+        let cluster: Option<i64> = b.query_row("SELECT cluster_id FROM faces", [], |r| r.get(0)).unwrap();
+        assert_eq!(cluster, None, "face groups are per folder, so it is regrouped");
+        let left: i64 = b
+            .query_row("SELECT COUNT(*) FROM assets WHERE vision_done=0", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 1, "the photo outside the trip still needs analysis");
+
+        // The drive is analysed and saved batch by batch; then the trip
+        // folder alone, on a fresh index, takes it from the drive's cache.
+        b.execute("UPDATE assets SET vision_done=1, ocr='desk' WHERE path=?1", [&elsewhere]).unwrap();
+        let ids: Vec<i64> = b
+            .prepare("SELECT id FROM assets")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .flatten()
+            .collect();
+        save_assets(&b, &drive, &ids);
+        std::fs::remove_dir_all(dir(&trip)).unwrap();
+        let mut c = db::open(&tmp.join("c.sqlite")).unwrap();
+        insert_asset(&c, &in_trip, 1000, 0, "");
+        assert_eq!(related_sidecars(&c, &trip), vec![drive.clone()]);
+        assert_eq!(restore_related(&mut c, &trip), 1, "reused from the drive above");
+
+        // A file that changed since is analysed again, whichever cache has it.
+        let mut d = db::open(&tmp.join("d.sqlite")).unwrap();
+        insert_asset(&d, &in_trip, 2000, 0, "");
+        assert_eq!(restore_related(&mut d, &trip), 0);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// Saving a batch adds to the cache without dropping what was there.
+    #[test]
+    fn save_assets_adds_without_pruning() {
+        let tmp = std::env::temp_dir().join(format!("trove_sidecar_save_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let root = tmp.join("media");
+        std::fs::create_dir_all(&root).unwrap();
+        let one = root.join("1.jpg").to_string_lossy().to_string();
+        let two = root.join("2.jpg").to_string_lossy().to_string();
+        let a = db::open(&tmp.join("a.sqlite")).unwrap();
+        let id1 = insert_asset(&a, &one, 1000, 1, "first");
+        save_assets(&a, &root, &[id1]);
+        // A second batch, then the first saved again with new labels.
+        let id2 = insert_asset(&a, &two, 1000, 1, "second");
+        a.execute("INSERT INTO asset_labels(asset_id,label) VALUES(?1,'dog')", [id1]).unwrap();
+        save_assets(&a, &root, &[id2]);
+        save_assets(&a, &root, &[id1]);
+        save_assets(&a, &root, &[id1]);
+        // An id that is no longer in the index (a folder switch cleared it).
+        save_assets(&a, &root, &[9999]);
+        let side = open_analysis(&root, false).unwrap();
+        let n: i64 = side.query_row("SELECT COUNT(*) FROM a", [], |r| r.get(0)).unwrap();
+        let labels: i64 = side.query_row("SELECT COUNT(*) FROM a_labels", [], |r| r.get(0)).unwrap();
+        assert_eq!((n, labels), (2, 1), "both kept, labels not duplicated");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

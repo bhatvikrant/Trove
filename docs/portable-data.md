@@ -34,8 +34,9 @@ flowchart TB
     subgraph Open["Opening a folder"]
         A["import curation.json<br/>→ favorites + named_faces"] --> B["walk + index"]
         B --> C["restore analysis.db for files whose<br/>size + mtime still match → mark vision_done"]
-        C --> D["Vision pass on the rest (new/changed only)"]
-        D --> E["write analysis.db back if anything new was analyzed"]
+        C --> C2["then the analysis.db of folders above<br/>and inside this one, for what's left"]
+        C2 --> D["Vision pass on the rest (new/changed only),<br/>each batch saved to analysis.db as it lands"]
+        D --> E["rewrite analysis.db in full if anything new was analyzed"]
     end
     subgraph Edit["On a user action"]
         F["favorite / rename → write curation.json"]
@@ -48,6 +49,24 @@ flowchart TB
   thread** (a spawned connection), so toggling a favorite never blocks.
 - **Skip-analysis rule:** a cached record is reused only when the file's `size` **and**
   `mtime` still match. Any change → the file is re-analyzed and the cache updated.
+
+## Folders inside folders
+
+A photo is analysed once, whichever folder you opened when it happened. After its own
+cache, a folder also reads the caches of:
+
+- **folders inside it**, so opening a whole drive reuses a trip folder you analysed on its
+  own last week;
+- **folders above it**, so opening that trip folder after the whole drive reuses the
+  drive's analysis.
+
+The same size + mtime rule decides what is reused. Face groups are numbered per folder,
+so faces taken from another folder's cache come in ungrouped and are grouped again
+straight away; names reattach as usual.
+
+Analysis is also saved into the folder after every Vision batch (128 photos), not only
+when the run ends, so stopping halfway through a big drive, or opening another folder,
+keeps what was already done.
 
 ## Behavior & trade-offs
 
@@ -74,6 +93,8 @@ still *read* when present; only writing is disabled.
 
 - `sidecar.rs` is covered by a round-trip test: export on "machine A" → restore into a fresh
   DB ("machine B") and assert favorites, OCR, labels, face clusters, and names all come back,
-  and that a changed `mtime` correctly forces re-analysis.
+  and that a changed `mtime` correctly forces re-analysis. Two more cover reuse between a
+  drive and a folder inside it (both ways, faces regrouped, changed files re-analysed) and
+  the per-batch save (adds without pruning, ignores rows a folder switch cleared).
 - Atomic JSON writes use a per-write unique temp filename so overlapping favorite toggles
   can't clobber each other before the rename.
