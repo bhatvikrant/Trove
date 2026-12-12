@@ -627,6 +627,7 @@ const handlers: Record<string, (a: Args) => unknown> = {
     folder: { path: `${ROOT}/.trove`, display: "~/Pictures/Family/.trove", exists: false },
     app: { path: "/Users/demo/Library/Application Support/com.trove.app", display: "~/Library/Application Support/com.trove.app", exists: true },
   }),
+  get_data_sizes: () => ({ folder: null, app: 1_284_550_000 }),
   get_index_status: () => null,
   get_last_analysis: () => ({ durationMs: 1800, finishedAt: now - 3600 }),
   list_library: ({ filter }) => applyFilter(live(), filter),

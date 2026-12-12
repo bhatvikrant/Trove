@@ -8,6 +8,7 @@ import type {
   Asset,
   AssetFilter,
   DataLocations,
+  DataSizes,
   DateTree,
   DeletedItem,
   DuplicateGroup,
@@ -98,6 +99,11 @@ export async function setStoreInFolder(enabled: boolean): Promise<void> {
 /** Where the open folder's Trove data is kept: inside it, and on this Mac. */
 export async function getDataLocations(): Promise<DataLocations> {
   return invoke("get_data_locations");
+}
+
+/** Disk used by each data location; slower than the paths, so asked separately. */
+export async function getDataSizes(): Promise<DataSizes> {
+  return invoke("get_data_sizes");
 }
 
 /** Show a path in Finder — folders open, files are selected in their parent. */

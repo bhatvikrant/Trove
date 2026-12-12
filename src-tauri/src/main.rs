@@ -1244,6 +1244,54 @@ fn get_data_locations(state: State<AppState>) -> Result<DataLocations, String> {
     })
 }
 
+/// Total bytes of every file under `root`, without following symlinks (a link
+/// out of `.trove` must not count the folder it points at). Missing or
+/// unreadable entries count as zero rather than failing the whole total.
+fn dir_size(root: &std::path::Path) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else if meta.is_file() {
+                total += meta.len();
+            }
+        }
+    }
+    total
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DataSizes {
+    /// Bytes in the open folder's `.trove`; None if no folder is open or the
+    /// sidecar hasn't been written.
+    folder: Option<u64>,
+    /// Bytes in Trove's store on this Mac.
+    app: Option<u64>,
+}
+
+/// How much disk each data location takes. Separate from `get_data_locations`
+/// because walking a large thumbnail cache takes a moment: the paths show at
+/// once and the sizes fill in after.
+#[tauri::command]
+async fn get_data_sizes(state: State<'_, AppState>) -> Result<DataSizes, String> {
+    let folder = state.root.lock().unwrap().clone().map(|r| sidecar::dir(&r));
+    let app = state.db_path.parent().map(|p| p.to_path_buf());
+    tauri::async_runtime::spawn_blocking(move || {
+        let size = |p: Option<PathBuf>| p.filter(|p| p.is_dir()).map(|p| dir_size(&p));
+        DataSizes {
+            folder: size(folder),
+            app: size(app),
+        }
+    })
+    .await
+    .map_err(e2s)
+}
+
 /// Show a path in Finder: a folder opens to reveal its contents, a file is
 /// selected in its parent. Opening the folder itself matters for `.trove`, which
 /// is hidden — selecting it in the parent shows nothing unless the user has
@@ -2643,6 +2691,7 @@ fn main() {
             list_place_assets,
             get_settings,
             get_data_locations,
+            get_data_sizes,
             open_in_finder,
             set_vision_quality,
             set_store_in_folder,
@@ -2710,6 +2759,18 @@ mod tests {
 
     /// The query this feature exists for, as far as it goes without the model:
     /// "in Bangalore" must filter, and "the Atlassian logo" must rank.
+    #[test]
+    fn dir_size_sums_nested_files() {
+        let dir = std::env::temp_dir().join(format!("trove-size-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a/b")).unwrap();
+        std::fs::write(dir.join("one"), vec![0u8; 10]).unwrap();
+        std::fs::write(dir.join("a/b/two"), vec![0u8; 32]).unwrap();
+        assert_eq!(dir_size(&dir), 42);
+        assert_eq!(dir_size(&dir.join("missing")), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn a_place_in_the_sentence_filters_the_search() {
         let conn = seeded_library("place");

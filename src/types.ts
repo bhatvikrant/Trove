@@ -98,6 +98,12 @@ export interface DataLocation {
   exists: boolean;
 }
 
+/** Bytes each data location takes on disk; null where there's nothing yet. */
+export interface DataSizes {
+  folder: number | null;
+  app: number | null;
+}
+
 /** Where the open folder's Trove data lives, inside it and on this Mac. */
 export interface DataLocations {
   folder: DataLocation | null;

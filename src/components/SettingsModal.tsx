@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import {
   getDataLocations,
+  getDataSizes,
   getSettings,
   openInFinder,
   resetApp,
@@ -11,7 +12,12 @@ import {
   setVisionQuality,
 } from "../api";
 import type { ResettableFeature } from "../api";
-import type { DataLocation, DataLocations, VisionQuality } from "../types";
+import type {
+  DataLocation,
+  DataLocations,
+  DataSizes,
+  VisionQuality,
+} from "../types";
 import { folderName } from "../paths";
 import { showToast } from "../toast";
 import { autoCheckEnabled, checkForUpdates, setAutoCheck } from "../updater";
@@ -84,6 +90,7 @@ export function SettingsModal({
   const [quality, setQuality] = useState<VisionQuality | null>(null);
   const [storeInFolder, setStoreInFolderState] = useState<boolean | null>(null);
   const [locations, setLocations] = useState<DataLocations | null>(null);
+  const [sizes, setSizes] = useState<DataSizes | null>(null);
   const [autoUpdate, setAutoUpdate] = useState(autoCheckEnabled);
   const [checking, setChecking] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
@@ -104,6 +111,7 @@ export function SettingsModal({
 
   const refreshLocations = useCallback(() => {
     getDataLocations().then(setLocations).catch(() => setLocations(null));
+    getDataSizes().then(setSizes).catch(() => setSizes(null));
   }, []);
 
   useEffect(refreshLocations, [refreshLocations]);
@@ -297,6 +305,7 @@ export function SettingsModal({
                     label="In this folder"
                     hint="Favorites, names, and cached analysis — travels with the folder"
                     location={locations?.folder ?? null}
+                    size={sizes?.folder ?? null}
                     absentNote={
                       !root
                         ? "Open a folder to see this."
@@ -309,6 +318,7 @@ export function SettingsModal({
                     label="On this Mac"
                     hint="The index and thumbnail cache Trove builds for every folder"
                     location={locations?.app ?? null}
+                    size={sizes?.app ?? null}
                     absentNote="Not created yet."
                   />
                 </div>
@@ -515,15 +525,30 @@ export function SettingsModal({
  * that doesn't exist yet still shows its path — that's where it would go — but
  * can't be opened.
  */
+function humanSize(bytes: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let i = 0;
+  // Decimal units, the way Finder counts them, so the two numbers agree.
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)}\u00a0${units[i]}`;
+}
+
 function PathRow({
   label,
   hint,
   location,
+  size,
   absentNote,
 }: {
   label: string;
   hint: string;
   location: DataLocation | null;
+  /** Bytes on disk; null while measuring or when there's nothing there. */
+  size: number | null;
   absentNote: string;
 }) {
   const open = async () => {
@@ -538,7 +563,12 @@ function PathRow({
   return (
     <div className="set-path">
       <div className="set-path-head">
-        <span className="set-path-label">{label}</span>
+        <span className="set-path-title">
+          <span className="set-path-label">{label}</span>
+          {location?.exists && size !== null && (
+            <span className="set-path-size">{humanSize(size)}</span>
+          )}
+        </span>
         <span className="set-path-hint">{hint}</span>
       </div>
       {location ? (
