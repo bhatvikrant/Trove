@@ -1,3 +1,4 @@
+import { Segmented } from "./Segmented";
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import type { TripDetail, TripHome } from "../types";
 import { OfflineTripMap } from "./OfflineTripMap";
@@ -83,24 +84,16 @@ export function TripMap({
         </Fallback>
       )}
 
-      <div className="seg trip-map-mode" role="radiogroup" aria-label="Map style">
-        <button
-          role="radio"
-          aria-checked={pref === "on"}
-          className={`seg-item${pref === "on" ? " on" : ""}`}
-          onClick={() => setPref("on")}
-        >
-          Satellite
-        </button>
-        <button
-          role="radio"
-          aria-checked={pref !== "on"}
-          className={`seg-item${pref !== "on" ? " on" : ""}`}
-          onClick={() => setPref("off")}
-        >
-          Offline
-        </button>
-      </div>
+      <Segmented
+        className="on-dark trip-map-mode"
+        label="Map style"
+        value={pref === "on" ? "on" : "off"}
+        onChange={setPref}
+        options={[
+          { value: "on", label: "Satellite" },
+          { value: "off", label: "Offline" },
+        ]}
+      />
 
       {pref === null && (
         <section className="trip-map-ask" aria-labelledby="sat-ask-title">

@@ -1,0 +1,227 @@
+# First-level divisions per country (ISO alpha-2), as the bundled reverse_geocoder
+# dataset names them, so 'states visited' can say 'of N'. Generated from its cities.csv.
+AD	Andorra la Vella|Canillo|Encamp|Escaldes-Engordany|La Massana|Ordino|Sant Julia de Loria
+AE	Abu Dhabi|Ajman|Al Fujayrah|Ash Shariqah|Dubai|Ra's al Khaymah|Umm al Qaywayn
+AF	Badakhshan|Badghis|Balkh|Bamian|Daykundi|Farah|Faryab|Ghazni|Ghowr|Helmand|Herat|Jowzjan|Kabul|Kandahar|Kapisa|Khowst|Konar|Kunduz|Laghman|Lowgar|Nangarhar|Nimruz|Nurestan|Oruzgan|Paktia|Paktika|Panjshir|Parvan|Samangan|Sar-e Pol|Takhar|Vardak|Wilayat-e Baghlan|Zabul
+AG	Barbuda|Saint George|Saint John|Saint Mary|Saint Paul|Saint Peter
+AL	Berat|Diber|Durres|Elbasan|Fier|Gjirokaster|Korce|Kukes|Lezhe|Shkoder|Tirane|Vlore
+AM	Aragatsotn|Ararat|Armavir|Geghark'unik'i Marz|Kotayk'i Marz|Lorri|Shirak|Syunik'i Marz|Tavush|Vayots' Dzori Marz|Yerevan
+AO	Bengo|Benguela|Bie|Cabinda|Cuando Cubango|Cuanza Norte|Cuanza Sul|Cunene|Huambo|Huila|Luanda|Lunda Norte|Lunda Sul|Malanje|Moxico|Namibe|Uige|Zaire
+AR	Buenos Aires|Buenos Aires F.D.|Catamarca|Chaco|Chubut|Cordoba|Corrientes|Entre Rios|Formosa|Jujuy|La Pampa|La Rioja|Mendoza|Misiones|Neuquen|Rio Negro|Salta|San Juan|San Luis|Santa Cruz|Santa Fe|Santiago del Estero|Tierra del Fuego|Tucuman
+AS	Eastern District|Manu'a|Swains Island|Western District
+AT	Burgenland|Carinthia|Lower Austria|Salzburg|Styria|Tyrol|Upper Austria|Vienna|Vorarlberg
+AU	Australian Capital Territory|New South Wales|Northern Territory|Queensland|South Australia|Tasmania|Victoria|Western Australia
+AX	Alands landsbygd|Alands skaergard|Mariehamns stad
+AZ	Abseron|Agdam|Agdas|Aghjabadi Rayon|Agstafa|Agsu|Astara|Baki|Balakan Rayon|Barda Rayon|Beylaqan|Bilasuvar Rayon|Cabrayil Rayonu|Dashkasan Rayon|Fuezuli|Gadabay Rayon|Ganja City|Goeycay|Goranboy|Goygol Rayon|Haciqabul|Imisli|Ismayilli|Jalilabad|Kalbacar Rayonu|Kurdamir Rayon|Lacin|Lankaran|Lerik|Masally|Mingacevir City|Naftalan|Nakhichevan|Neftcala|Oguz|Qabala Rayon|Qakh Rayon|Qazax|Qobustan|Quba|Qubadli|Qusar|Saatli|Sabirabad|Salyan|Samaxi|Samux|Shabran|Shaki City|Shaki Rayon|Shamkir Rayon|Shirvan|Siazan Rayon|Sumqayit|Susa|Tartar Rayon|Tovuz|Ucar|Xacmaz|Xankandi Sahari|Xizi|Xocali|Xocavand Rayonu|Yardimli|Yevlax|Yevlax City|Zangilan Rayon|Zaqatala|Zardab
+BA	Brcko|Federation of Bosnia and Herzegovina|Republika Srpska
+BB	Christ Church|Saint Andrew|Saint James|Saint John|Saint Joseph|Saint Lucy|Saint Michael|Saint Peter|Saint Philip|Saint Thomas
+BD	Barisal|Chittagong|Dhaka|Khulna|Rajshahi|Rangpur Division|Sylhet
+BE	Brussels Capital|Flanders|Wallonia
+BF	Boucle du Mouhoun|Cascades|Centre|Centre-Est|Centre-Nord|Centre-Ouest|Centre-Sud|Est|High-Basins|Nord|Plateau-Central|Sahel|Southwest
+BG	Blagoevgrad|Burgas|Dobrich|Gabrovo|Khaskovo|Kurdzhali|Kyustendil|Lovech|Montana|Pazardzhik|Pernik|Pleven|Plovdiv|Razgrad|Ruse|Shumen|Silistra|Sliven|Smolyan|Sofia-Capital|Sofiya|Stara Zagora|Turgovishte|Varna|Veliko Turnovo|Vidin|Vratsa|Yambol
+BH	Central Governorate|Manama|Muharraq|Northern
+BI	Bubanza|Bujumbura Mairie|Bururi|Cankuzo|Cibitoke|Gitega|Karuzi|Kayanza|Kirundo|Makamba|Muramvya|Muyinga|Mwaro|Ngozi|Rutana|Ruyigi
+BJ	Alibori|Atakora|Atlantique|Borgou|Collines|Donga|Kouffo|Littoral|Mono|Plateau|Queme|Zou
+BM	Hamilton city|Saint George
+BN	Belait|Brunei and Muara|Temburong|Tutong
+BO	Chuquisaca|Cochabamba|El Beni|La Paz|Oruro|Pando|Potosi|Santa Cruz|Tarija
+BQ	Bonaire|Saba|Sint Eustatius
+BR	Acre|Alagoas|Amapa|Amazonas|Bahia|Ceara|Espirito Santo|Federal District|Goias|Maranhao|Mato Grosso|Mato Grosso do Sul|Minas Gerais|Para|Paraiba|Parana|Pernambuco|Piaui|Rio Grande do Norte|Rio Grande do Sul|Rio de Janeiro|Rondonia|Roraima|Santa Catarina|Sao Paulo|Sergipe|Tocantins
+BS	Acklins|Bimini|Black Point|Cat Island|Central Abaco|Central Eleuthera|Crooked Island and Long Cay|East Grand Bahama|Exuma|Freeport|Harbour Island|Inagua|Long Island|Mayaguana|Moore's Island|New Providence|North Abaco|North Andros|Ragged Island|Rum Cay|San Salvador|Spanish Wells|West Grand Bahama
+BT	Bumthang|Chhukha|Chirang|Daga|Gasa|Geylegphug|Ha|Lhuntshi|Mongar|Paro|Pemagatsel|Punakha|Samchi|Samdrup Jongkhar|Shemgang|Tashigang|Thimphu|Tongsa|Trashi Yangste|Wangdi Phodrang
+BW	Central|Ghanzi|Kgalagadi|Kgatleng|Kweneng|North East|North West|South East|Southern
+BY	Brest|Gomel|Grodnenskaya|Minsk|Mogilev|Vitebsk
+BZ	Belize|Cayo|Corozal|Orange Walk|Stann Creek|Toledo
+CA	Alberta|British Columbia|Manitoba|New Brunswick|Newfoundland and Labrador|Northwest Territories|Nova Scotia|Nunavut|Ontario|Prince Edward Island|Quebec|Saskatchewan|Yukon
+CD	Bandundu|Bas-Congo|Eastern Province|Equateur|Kasai-Occidental|Kasai-Oriental|Katanga|Kinshasa|Maniema|Nord Kivu|South Kivu
+CF	Bamingui-Bangoran|Bangui|Basse-Kotto|Haut-Mbomou|Haute-Kotto|Kemo|Lobaye|Mambere-Kadei|Mbomou|Nana-Grebizi|Nana-Mambere|Ombella-Mpoko|Ouaka|Ouham|Ouham-Pende|Sangha-Mbaere|Vakaga
+CG	Bouenza|Brazzaville|Cuvette|Cuvette-Ouest|Kouilou|Lekoumou|Likouala|Niari|Plateaux|Pointe-Noire|Pool|Sangha
+CH	Aargau|Appenzell Ausserrhoden|Appenzell Innerrhoden|Basel-City|Basel-Landschaft|Bern|Fribourg|Geneva|Glarus|Grisons|Jura|Lucerne|Neuchatel|Nidwalden|Obwalden|Saint Gallen|Schaffhausen|Schwyz|Solothurn|Thurgau|Ticino|Uri|Valais|Vaud|Zug|Zurich
+CI	Agneby|Bafing|Bas-Sassandra|Denguele|Dix-Huit Montagnes|Fromager|Haut-Sassandra|Lacs|Lagunes|Marahoue|Moyen-Comoe|N'zi-Comoe|Savanes|Sud-Bandama|Sud-Comoe|Vallee du Bandama|Worodougou|Zanzan
+CL	Aisen|Antofagasta|Araucania|Arica y Parinacota|Atacama|Biobio|Coquimbo|Los Lagos|Los Rios|Magallanes|Maule|O'Higgins|Santiago Metropolitan|Tarapaca|Valparaiso
+CM	Adamaoua|Centre|East|Far North|Littoral|North Province|North-West Province|South Province|South-West Province|West
+CN	Anhui Sheng|Beijing|Chongqing Shi|Fujian|Gansu Sheng|Guangdong|Guangxi Zhuangzu Zizhiqu|Guizhou Sheng|Hainan|Hebei|Heilongjiang Sheng|Henan Sheng|Hubei|Hunan|Inner Mongolia|Jiangsu Sheng|Jiangxi Sheng|Jilin Sheng|Liaoning|Ningxia Huizu Zizhiqu|Qinghai Sheng|Shaanxi|Shandong Sheng|Shanghai Shi|Shanxi Sheng|Sichuan|Tianjin Shi|Tibet Autonomous Region|Xinjiang Uygur Zizhiqu|Yunnan|Zhejiang Sheng
+CO	Amazonas|Antioquia|Arauca|Archipielago de San Andres, Providencia y Santa Catalina|Atlantico|Bogota D.C.|Bolivar|Boyaca|Caldas|Caqueta|Casanare|Cauca|Cesar|Choco|Cordoba|Cundinamarca|Guainia|Guaviare|Huila|La Guajira|Magdalena|Meta|Narino|Norte de Santander|Putumayo|Quindio|Risaralda|Santander|Sucre|Tolima|Valle del Cauca|Vaupes|Vichada
+CR	Alajuela|Cartago|Guanacaste|Heredia|Limon|Puntarenas|San Jose
+CU	Artemisa|Camaguey|Ciego de Avila|Cienfuegos|Granma|Guantanamo|Holguin|Isla de la Juventud|La Habana|Las Tunas|Matanzas|Mayabeque|Pinar del Rio|Sancti Spiritus|Santiago de Cuba|Villa Clara
+CV	Boa Vista|Brava|Maio|Mosteiros|Paul|Porto Novo|Praia|Ribeira Brava|Ribeira Grande|Ribeira Grande de Santiago|Sal|Santa Catarina|Santa Catarina do Fogo|Santa Cruz|Sao Domingos|Sao Filipe|Sao Lourenco dos Orgaos|Sao Miguel|Sao Salvador do Mundo|Sao Vicente|Tarrafal|Tarrafal de Sao Nicolau
+CY	Ammochostos|Keryneia|Larnaka|Lefkosia|Limassol|Pafos
+CZ	Central Bohemia|Jihocesky|Karlovarsky|Kralovehradecky|Liberecky|Moravskoslezsky|Olomoucky|Pardubicky|Plzensky|Praha|South Moravian|Ustecky|Vysocina|Zlin
+DE	Baden-Wuerttemberg|Bavaria|Berlin|Brandenburg|Bremen|Hamburg|Hesse|Lower Saxony|Mecklenburg-Vorpommern|North Rhine-Westphalia|Rheinland-Pfalz|Saarland|Saxony|Saxony-Anhalt|Schleswig-Holstein|Thuringia
+DJ	Ali Sabieh|Arta|Dikhil|Djibouti|Obock|Tadjourah
+DK	Capital Region|Central Jutland|North Denmark|South Denmark|Zealand
+DM	Saint Andrew|Saint David|Saint George|Saint John|Saint Joseph|Saint Luke|Saint Mark|Saint Patrick|Saint Paul|Saint Peter
+DO	Azua|Baoruco|Barahona|Dajabon|Duarte|El Seibo|Elias Pina|Espaillat|Hato Mayor|Hermanas Mirabal|Independencia|La Altagracia|La Romana|La Vega|Maria Trinidad Sanchez|Monsenor Nouel|Monte Cristi|Monte Plata|Nacional|Pedernales|Peravia|Puerto Plata|Samana|San Cristobal|San Jose de Ocoa|San Juan|San Pedro de Macoris|Sanchez Ramirez|Santiago|Santiago Rodriguez|Santo Domingo|Valverde
+DZ	Adrar|Ain Defla|Ain Temouchent|Alger|Annaba|Batna|Bechar|Bejaia|Biskra|Blida|Bordj Bou Arreridj|Bouira|Boumerdes|Chlef|Constantine|Djelfa|El Bayadh|El Oued|El Tarf|Ghardaia|Guelma|Illizi|Jijel|Khenchela|Laghouat|Mascara|Medea|Mila|Mostaganem|Oran|Ouargla|Oum el Bouaghi|Relizane|Saida|Setif|Sidi Bel Abbes|Skikda|Souk Ahras|Tamanghasset|Tebessa|Tiaret|Tindouf|Tipaza|Tissemsilt|Tizi Ouzou|Tlemcen|Wilaya de M'Sila|Wilaya de Naama
+EC	Azuay|Bolivar|Canar|Carchi|Chimborazo|Cotopaxi|El Oro|Esmeraldas|Galapagos|Guayas|Imbabura|Loja|Los Rios|Manabi|Morona-Santiago|Napo|Orellana|Pastaza|Pichincha|Santa Elena|Santo Domingo de los Tsachilas|Sucumbios|Tungurahua|Zamora-Chinchipe
+EE	Harju|Hiiumaa|Ida-Virumaa|Jaervamaa|Jogevamaa|Laeaene|Laeaene-Virumaa|Paernumaa|Polvamaa|Raplamaa|Saare|Tartu|Valgamaa|Viljandimaa|Vorumaa
+EG	Al Buhayrah|Al Isma'iliyah|Al Jizah|Al Minya|Alexandria|As Suways|Aswan|Asyut|Dumyat|Eastern Province|Kafr ash Shaykh|Luxor|Muhafazat Bani Suwayf|Muhafazat Bur Sa`id|Muhafazat Matruh|Muhafazat Shamal Sina'|Muhafazat ad Daqahliyah|Muhafazat al Fayyum|Muhafazat al Gharbiyah|Muhafazat al Minufiyah|Muhafazat al Qahirah|Muhafazat al Qalyubiyah|Muhafazat al Wadi al Jadid|Qina|Red Sea|South Sinai|Suhaj
+EH	Oued Ed-Dahab-Lagouira
+ER	Anseba|Debub|Gash Barka|Maekel Region|Northern Red Sea Region|Southern Red Sea Region
+ES	Andalusia|Aragon|Asturias|Balearic Islands|Basque Country|Canary Islands|Cantabria|Castille and Leon|Castille-La Mancha|Catalonia|Ceuta|Extremadura|Galicia|La Rioja|Madrid|Melilla|Murcia|Navarre|Valencia
+ET	Adis Abeba|Afar|Amhara|Binshangul Gumuz|Dire Dawa|Gambela|Harari|Oromiya|Somali|Southern Nations, Nationalities, and People's Region|Tigray
+FI	Central Finland|Central Ostrobothnia|Haeme|Kainuu|Kymenlaakso|Lapland|North Karelia|Northern Ostrobothnia|Northern Savo|Ostrobothnia|Paijanne Tavastia|Pirkanmaa|Satakunta|South Karelia|Southern Ostrobothnia|Southern Savonia|Uusimaa|Varsinais-Suomi
+FJ	Central|Eastern|Northern|Rotuma|Western
+FM	Chuuk|Kosrae|Pohnpei|Yap
+FO	Eysturoy|Nordoyar|Sandoy|Streymoy|Suduroy|Vagar
+FR	Alsace|Aquitaine|Auvergne|Bourgogne|Brittany|Centre|Champagne-Ardenne|Corsica|Franche-Comte|Haute-Normandie|Ile-de-France|Languedoc-Roussillon|Limousin|Lorraine|Lower Normandy|Midi-Pyrenees|Nord-Pas-de-Calais|Pays de la Loire|Picardie|Poitou-Charentes|Provence-Alpes-Cote d'Azur|Rhone-Alpes
+GA	Estuaire|Haut-Ogooue|Moyen-Ogooue|Ngounie|Nyanga|Ogooue-Ivindo|Ogooue-Lolo|Ogooue-Maritime|Woleu-Ntem
+GB	England|Northern Ireland|Scotland|Wales
+GD	Carriacou and Petite Martinique|Saint Andrew|Saint David|Saint George|Saint John|Saint Mark|Saint Patrick
+GE	Abkhazia|Ajaria|Guria|Imereti|Kakheti|Kvemo Kartli|Mtskheta-Mtianeti|Racha-Lechkhumi and Kvemo Svaneti|Samegrelo and Zemo Svaneti|Samtskhe-Javakheti|Shida Kartli|T'bilisi
+GF	Guyane
+GG	St Peter Port
+GH	Ashanti|Brong-Ahafo|Central|Eastern|Greater Accra|Northern|Upper East|Upper West|Volta|Western
+GL	Kujalleq|Qaasuitsup|Qeqqata|Sermersooq
+GM	Banjul|Central River|Lower River|North Bank|Upper River|Western
+GN	Boke|Conakry|Faranah|Kankan|Kindia|Labe|Mamou|Nzerekore
+GP	Guadeloupe
+GQ	Annobon|Bioko Norte|Bioko Sur|Centro Sur|Kie-Ntem|Litoral|Wele-Nzas
+GR	Attica|Central Greece|Central Macedonia|Crete|East Macedonia and Thrace|Epirus|Ionian Islands|Mount Athos|North Aegean|Peloponnese|South Aegean|Thessaly|West Greece|West Macedonia
+GT	Alta Verapaz|Baja Verapaz|Chimaltenango|Chiquimula|El Progreso|Escuintla|Guatemala|Huehuetenango|Izabal|Jalapa|Jutiapa|Peten|Quetzaltenango|Quiche|Retalhuleu|Sacatepequez|San Marcos|Santa Rosa|Solola|Suchitepeque|Totonicapan|Zacapa
+GU	Agana Heights|Agat|Asan|Barrigada|Chalan Pago-Ordot|Dededo|Hagatna|Inarajan|Mangilao|Merizo|Mongmong-Toto-Maite|Piti|Santa Rita|Sinajana|Talofofo|Tamuning|Umatac|Yigo|Yona
+GW	Bafata|Biombo|Bissau|Bolama and Bijagos|Cacheu|Gabu|Oio|Quinara|Tombali
+GY	Barima-Waini|Cuyuni-Mazaruni|Demerara-Mahaica|East Berbice-Corentyne|Essequibo Islands-West Demerara|Mahaica-Berbice|Pomeroon-Supenaam|Potaro-Siparuni|Upper Demerara-Berbice|Upper Takutu-Upper Essequibo
+HK	Central and Western|Kowloon City|Sai Kung|Sha Tin|Sham Shui Po|Tai Po|Tsuen Wan|Tuen Mun|Wanchai|Wong Tai Sin|Yuen Long
+HN	Atlantida|Bay Islands|Choluteca|Colon|Comayagua|Copan|Cortes|El Paraiso|Francisco Morazan|Gracias a Dios|Intibuca|La Paz|Lempira|Ocotepeque|Olancho|Santa Barbara|Valle|Yoro
+HR	Bjelovarsko-Bilogorska|Brodsko-Posavska|Dubrovacko-Neretvanska|Grad Zagreb|Istarska|Karlovacka|Koprivnicko-Krizevacka|Krapinsko-Zagorska|Licko-Senjska|Medimurska|Osjecko-Baranjska|Pozesko-Slavonska|Primorsko-Goranska|Sibensko-Kniniska|Sisacko-Moslavacka|Splitsko-Dalmatinska|Varazdinska|Virovitick-Podravska|Vukovarsko-Srijemska|Zadarska|Zagrebacka
+HT	Artibonite|Centre|Grandans|Nippes|Nord|Nord-Est|Nord-Ouest|Ouest|Sud|Sud-Est
+HU	Bacs-Kiskun|Baranya|Bekes|Borsod-Abauj-Zemplen|Budapest|Csongrad|Fejer|Gyor-Moson-Sopron|Hajdu-Bihar|Heves|Jasz-Nagykun-Szolnok|Komarom-Esztergom|Nograd|Pest|Somogy|Szabolcs-Szatmar-Bereg|Tolna|Vas|Veszprem|Zala
+ID	Aceh|Bali|Bangka-Belitung Islands|Banten|Bengkulu|Central Java|Central Kalimantan|Central Sulawesi|Daerah Istimewa Yogyakarta|East Java|East Kalimantan|East Nusa Tenggara|Gorontalo|Jakarta Raya|Jambi|Lampung|Maluku|Maluku Utara|North Kalimantan|North Sulawesi|North Sumatra|Papua|Riau|Riau Islands|South Kalimantan|South Sulawesi|South Sumatra|Sulawesi Barat|Sulawesi Tenggara|West Java|West Kalimantan|West Nusa Tenggara|West Papua|West Sumatra
+IE	Connaught|Leinster|Munster|Ulster
+IL	Central District|Haifa|Jerusalem|Northern District|Southern District|Tel Aviv
+IM	Castletown|Douglas|Laxey|Port Erin|Ramsey
+IN	Andaman and Nicobar Islands|Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chandigarh|Chhattisgarh|Dadra and Nagar Haveli|Daman and Diu|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kashmir|Kerala|Laccadives|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|NCT|Nagaland|Odisha|Pondicherry|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal
+IQ	Al Muthanna|Al Qadisiyah|An Najaf|Anbar|Arbil|As Sulaymaniyah|Babil|Basra Governorate|Dahuk|Dhi Qar|Diyala|Mayorality of Baghdad|Maysan|Muhafazat Karbala'|Muhafazat Kirkuk|Ninawa|Salah ad Din Governorate|Wasit
+IR	Alborz|Ardabil|Azarbayjan-e Gharbi|Bushehr|Chahar Mahall va Bakhtiari|East Azerbaijan|Fars|Gilan|Golestan|Hamadan|Hormozgan|Ilam|Isfahan|Kerman|Kermanshah|Khorasan-e Jonubi|Khorasan-e Shomali|Khuzestan|Kohgiluyeh va Buyer Ahmad|Kordestan|Lorestan|Markazi|Mazandaran|Qazvin|Qom|Razavi Khorasan|Semnan|Sistan and Baluchestan|Tehran|Yazd|Zanjan
+IS	Capital Region|East|Northeast|Northwest|South|Southern Peninsula|West|Westfjords
+IT	Abruzzo|Aosta Valley|Apulia|Basilicate|Calabria|Campania|Emilia-Romagna|Friuli Venezia Giulia|Latium|Liguria|Lombardy|Molise|Piedmont|Sardinia|Sicily|The Marches|Trentino-Alto Adige|Tuscany|Umbria|Veneto
+JE	St Helier
+JM	Clarendon|Hanover|Kingston|Manchester|Portland|Saint Andrew|Saint Ann|Saint Catherine|Saint James|Saint Mary|Saint Thomas|St. Elizabeth|Trelawny|Westmoreland
+JO	Ajlun|Amman|Aqaba|Balqa|Irbid|Jerash|Karak|Ma'an|Madaba|Mafraq|Tafielah|Zarqa
+JP	Aichi|Akita|Aomori|Chiba|Ehime|Fukui|Fukuoka|Fukushima|Gifu|Gunma|Hiroshima|Hokkaido|Hyogo|Ibaraki|Ishikawa|Iwate|Kagawa|Kagoshima|Kanagawa|Kochi|Kumamoto|Kyoto|Mie|Miyagi|Miyazaki|Nagano|Nagasaki|Nara|Niigata|Oita|Okayama|Okinawa|Osaka|Saga Prefecture|Saitama|Shiga Prefecture|Shimane|Shizuoka|Tochigi|Tokushima|Tokyo|Tottori|Toyama|Wakayama|Yamagata|Yamaguchi|Yamanashi
+KE	Baringo|Bomet|Bungoma|Busia|Embu|Garissa|Homa Bay|Isiolo|Kajiado|Kakamega|Kericho|Kiambu|Kilifi|Kirinyaga|Kisii|Kisumu|Kitui|Kwale|Laikipia|Lamu|Machakos|Makueni|Mandera|Marakwet District|Marsabit|Meru|Migori|Mombasa|Murang'a District|Nairobi Area|Nakuru|Nandi|Narok|Nyamira District|Nyandarua|Nyeri|Samburu|Siaya|Taita Taveta|Tana River|Tharaka District|Trans Nzoia|Turkana|Uasin Gishu|Vihiga|Wajir|West Pokot
+KG	Batken|Chuy|Jalal-Abad|Naryn|Osh|Talas|Ysyk-Koel
+KH	Banteay Meanchey|Battambang|Kampong Cham|Kampong Chhnang|Kampong Speu|Kampong Thom|Kampot|Kandal|Kep|Koh Kong|Kratie|Mondolkiri|Otar Meanchey|Pailin|Phnom Penh|Preah Sihanouk|Preah Vihear|Prey Veng|Pursat|Ratanakiri|Siem Reap|Stung Treng|Svay Rieng|Takeo
+KI	Gilbert Islands|Line Islands
+KM	Anjouan|Grande Comore|Moheli
+KN	Christ Church Nichola Town|Saint Anne Sandy Point|Saint George Basseterre|Saint George Gingerland|Saint James Windwa|Saint John Capesterre|Saint John Figtree|Saint Mary Cayon|Saint Paul Capesterre|Saint Paul Charlestown|Saint Peter Basseterre|Saint Thomas Lowland|Saint Thomas Middle Island|Trinity Palmetto Point
+KP	Chagang-do|Hamgyong-bukto|Hamgyong-namdo|Hwanghae-bukto|Hwanghae-namdo|Kangwon-do|P'yongan-bukto|P'yongan-namdo|Pyongyang|Rason|Yanggang-do
+KR	Busan|Chungcheongbuk-do|Chungcheongnam-do|Daegu|Daejeon|Gangwon-do|Gwangju|Gyeonggi-do|Gyeongsangbuk-do|Gyeongsangnam-do|Incheon|Jeju-do|Jeollabuk-do|Jeollanam-do|Seoul|Ulsan
+KW	Al Ahmadi|Al Asimah|Al Farwaniyah|Mubarak al Kabir|Muhafazat Hawalli|Muhafazat al Jahra'
+KZ	Almaty Oblysy|Almaty Qalasy|Aqmola|Aqtoebe|Astana Qalasy|Atyrau|Batys Qazaqstan|Bayqongyr Qalasy|East Kazakhstan|Mangghystau|Ongtustik Qazaqstan|Pavlodar|Qaraghandy|Qostanay|Qyzylorda|Soltustik Qazaqstan|Zhambyl
+LA	Attapu|Bokeo|Bolikhamxai|Champasak|Houaphan|Khammouan|Louangphabang|Loungnamtha|Oudomxai|Phongsali|Salavan|Savannahkhet|Vientiane|Xekong|Xiagnabouli|Xiangkhoang
+LB	Aakkar|Baalbek-Hermel|Beqaa|Beyrouth|Liban-Nord|Liban-Sud|Mont-Liban|Nabatiye
+LC	Anse-la-Raye|Castries Quarter|Choiseul Quarter|Dennery Quarter|Gros-Islet|Laborie Quarter|Micoud Quarter|Praslin|Soufriere|Vieux-Fort
+LI	Balzers|Eschen|Gamprin|Mauren|Planken|Ruggell|Schaan|Schellenberg|Triesen|Triesenberg|Vaduz
+LK	Central|Eastern Province|North Central|North Western|Northern Province|Sabaragamuwa|Southern|Uva|Western
+LR	Bomi|Bong|Gbarpolu|Grand Bassa|Grand Cape Mount|Grand Gedeh|Grand Kru|Lofa|Margibi|Maryland|Montserrado|Nimba|River Cess|River Gee|Sinoe
+LS	Berea|Butha-Buthe|Leribe|Mafeteng|Maseru|Mohale's Hoek District|Mokhotlong|Qacha's Nek|Quthing|Thaba-Tseka
+LT	Alytaus apskritis|Kauno apskritis|Klaipedos apskritis|Marijampoles apskritis|Panevezys|Siauliu apskritis|Taurages apskritis|Telsiu apskritis|Utenos apskritis|Vilnius County
+LU	Diekirch|Grevenmacher|Luxembourg
+LV	Adazi|Aglona|Aizkraukles Rajons|Aizpute|Akniste|Aloja|Alsunga|Aluksnes Rajons|Amatas Novads|Apes Novads|Auces Novads|Babite|Baldone|Baltinava|Balvu Rajons|Bauskas Rajons|Beverina|Broceni|Burtnieki|Carnikava|Cesu Rajons|Cesvaine|Cibla|Dagda|Daugavpils|Dobeles Rajons|Dundaga|Durbe|Engure|Ergli|Garkalne|Grobina|Gulbenes Rajons|Ikskile|Ilukste|Incukalns|Jaunjelgava|Jaunpiebalga|Jaunpils|Jekabpils Rajons|Jelgava|Jurmala|Kandava|Karsava|Kegums|Kekava|Koceni|Koknese|Kraslavas Rajons|Krimulda|Kuldigas Rajons|Lecava|Lielvarde|Liepaja|Ligatne|Limbazu Rajons|Livani|Lubana|Ludzas Rajons|Madonas Rajons|Malpils|Marupe|Mazsalaca|Mesraga|Naukseni|Nereta|Nica|Ogre|Olaine|Ozolnieku|Pargaujas|Pavilostas|Plavinu|Preilu Rajons|Priekule|Priekuli|Raunas|Rezekne|Riebinu|Riga|Rojas|Ropazu|Rucavas|Rugaju|Rujienas|Rundales|Salacgrivas|Salas|Salaspils|Saldus Rajons|Saulkrastu|Seja|Sigulda|Skriveri|Skrunda|Smiltene|Stopini|Strenci|Talsu Rajons|Tervete|Tukuma Rajons|Vainode|Valkas Rajons|Valmieras Rajons|Varaklani|Varkava|Vecpiebalga|Vecumnieki|Ventspils|Ventspils Rajons|Viesite|Vilaka|Vilanu|Zilupes
+LY	Al Jabal al Akhdar|Al Jufrah|Al Kufrah|Al Marj|Al Marqab|An Nuqat al Khams|Az Zawiyah|Banghazi|Darnah|Misratah|Murzuq|Sabha|Sha`biyat Ghat|Sha`biyat Nalut|Sha`biyat Wadi al Hayat|Sha`biyat Wadi ash Shati'|Sha`biyat al Butnan|Sha`biyat al Jabal al Gharbi|Sha`biyat al Jafarah|Sha`biyat al Wahat|Surt|Tripoli
+MA	Chaouia-Ouardigha|Doukkala-Abda|Fes-Boulemane|Gharb-Chrarda-Beni Hssen|Grand Casablanca|Guelmim-Es Smara|Laayoune-Boujdour-Sakia El Hamra|Marrakech-Tensift-Al Haouz|Meknes-Tafilalet|Oriental|Oued ed Dahab-Lagouira|Rabat-Sale-Zemmour-Zaer|Souss-Massa-Draa|Tadla-Azilal|Tanger-Tetouan|Taza-Al Hoceima-Taounate
+MC	Commune de Monaco
+MD	Anenii Noi|Balti|Basarabeasca|Bender|Briceni|Cahul|Calarasi|Cantemir|Causeni|Chisinau|Cimislia|Criuleni|Donduseni|Drochia|Falesti|Floresti|Gagauzia|Glodeni|Hincesti|Laloveni|Leova|Nisporeni|Orhei|Raionul Edinet|Raionul Ocnita|Raionul Soroca|Rezina|Riscani|Singerei|Soldanesti|Stefan-Voda|Stinga Nistrului|Straseni|Taraclia|Telenesti|Ungheni
+ME	Andrijevica|Bar|Berane|Bijelo Polje|Budva|Cetinje|Danilovgrad|Herceg Novi|Kotor|Mojkovac|Opstina Kolasin|Opstina Niksic|Opstina Plav|Opstina Pluzine|Opstina Rozaje|Opstina Savnik|Opstina Zabljak|Pljevlja|Podgorica|Tivat|Ulcinj
+MG	Alaotra Mangoro|Amoron'i Mania|Analamanga|Analanjirofo|Androy|Anosy|Atsimo-Andrefana|Atsimo-Atsinanana|Atsinanana|Betsiboka|Boeny|Bongolava|Diana|Ihorombe|Itasy|Melaky|Menabe|Sava|Sofia|Upper Matsiatra|Vakinankaratra|Vatovavy Fitovinany
+MH	Ailinglaplap Atoll|Ailuk Atoll|Arno Atoll|Aur Atoll|Ebon Atoll|Enewetak Atoll|Jabat Island|Jaluit Atoll|Kili Island|Kwajalein Atoll|Lae Atoll|Lib Island|Likiep Atoll|Majuro Atoll|Maloelap Atoll|Mejit Island|Mili Atoll|Namdrik Atoll|Namu Atoll|Rongelap Atoll|Ujae Atoll|Utrik Atoll|Wotho Atoll|Wotje Atoll
+MK	Aracinovo|Berovo|Bitola|Bogdanci|Bogovinje|Bosilovo|Brvenica|Butel|Cair|Caska|Centar Zupa|Cesinovo-Oblesevo|Cucer-Sandevo|Debar|Debarca|Delcevo|Demir Hisar|Demir Kapija|Dojran|Dolneni|Drugovo|Gevgelija|Gostivar|Gradsko|Ilinden|Jegunovce|Karbinci|Karpos|Kavadarci|Kicevo|Kisela Voda|Kocani|Konce|Kratovo|Kriva Palanka|Krivogastani|Krusevo|Kumanovo|Lozovo|Makedonska Kamenica|Makedonski Brod|Mogila|Negotino|Novaci|Novo Selo|Ohrid|Opstina Lipkovo|Opstina Rankovce|Opstina Rostusa|Pehcevo|Petrovec|Plasnica|Prilep|Probistip|Radovis|Resen|Rosoman|Saraj|Sopiste|Staro Nagoricane|Stip|Struga|Strumica|Studenicani|Suto Orizari|Sveti Nikole|Tearce|Tetovo|Valandovo|Vasilevo|Veles|Vevcani|Vinica|Vranestica|Vrapciste|Zelenikovo|Zelino|Zrnovci
+ML	Bamako|Gao|Kayes|Kidal|Koulikoro|Mopti|Segou|Sikasso|Tombouctou
+MM	Ayeyarwady|Bago|Chin|Kachin|Kayah|Kayin|Magway|Mandalay|Mon|Rakhine|Sagain|Shan|Tanintharyi|Yangon
+MN	Arhangay|Bayan-Olgiy|Bayanhongor|Bulgan|Central Aimak|Darhan Uul|Dzabkhan|East Aimak|East Gobi Aymag|Govi-Altay|Govi-Sumber|Hentiy|Hovd|Hovsgol|Middle Govi|OEmnoegovi|OEvoerhangay|Orhon|Selenge|Suhbaatar|Ulaanbaatar|Uvs
+MO	Macau
+MP	Saipan|Tinian
+MQ	Martinique
+MR	Adrar|Assaba|Brakna|Dakhlet Nouadhibou|Gorgol|Guidimaka|Hodh ech Chargui|Hodh el Gharbi|Inchiri|Nouakchott|Tagant|Tiris Zemmour|Trarza
+MS	Saint Anthony|Saint Peter
+MT	Attard|Balzan|Birkirkara|Birzebbuga|Bormla|Dingli|Ghajnsielem|Hal Gharghur|Hal Ghaxaq|Haz-Zabbar|Haz-Zebbug|Il-Belt Valletta|Il-Birgu|Il-Fgura|Il-Fontana|Il-Furjana|Il-Gudja|Il-Gzira|Il-Hamrun|Il-Kalkara|Il-Marsa|Il-Mellieha|Il-Mosta|Il-Munxar|Il-Qala|Il-Qrendi|In-Nadur|In-Naxxar|Ir-Rabat|Is-Siggiewi|Is-Swieqi|Ix-Xaghra|Ix-Xewkija|Ix-Xghajra|Iz-Zebbug|Iz-Zejtun|Iz-Zurrieq|Kirkop|L-Gharb|L-Iklin|L-Imdina|L-Imgarr|L-Imqabba|L-Imsida|L-Imtarfa|L-Isla|Lija|Luqa|Marsaskala|Marsaxlokk|Paola|Pembroke|Qormi|Safi|Saint John|Saint Julian|Saint Lawrence|Saint Lucia|Saint Paul's Bay|Saint Venera|Sannat|Ta' Kercem|Ta' Xbiex|Tal-Pieta|Tarxien|Tas-Sliema|Victoria
+MU	Black River|Cargados Carajos|Flacq|Grand Port|Moka|Pamplemousses|Plaines Wilhems|Port Louis|Riviere du Rempart|Rodrigues|Savanne
+MV	Baa Atholhu|Dhaalu Atholhu|Gaafu Alifu Atholhu|Gaafu Dhaalu Atholhu|Gnyaviyani Atoll|Haa Dhaalu Atholhu|Laamu|Lhaviyani Atholhu|Maale|Meemu Atholhu|Noonu Atoll|North Central|Raa Atoll|Seenu|Shaviyani Atholhu|South Province|Thaa Atholhu|Upper North|Vaavu Atholhu
+MW	Central Region|Northern Region|Southern Region
+MX	Aguascalientes|Baja California|Baja California Sur|Campeche|Chiapas|Chihuahua|Coahuila|Colima|Durango|Guanajuato|Guerrero|Hidalgo|Jalisco|Mexico|Mexico City|Michoacan|Morelos|Nayarit|Nuevo Leon|Oaxaca|Puebla|Queretaro|Quintana Roo|San Luis Potosi|Sinaloa|Sonora|Tabasco|Tamaulipas|Tlaxcala|Veracruz|Yucatan|Zacatecas
+MY	Johor|Kedah|Kelantan|Kuala Lumpur|Labuan|Melaka|Negeri Sembilan|Pahang|Penang|Perak|Perlis|Putrajaya|Sabah|Sarawak|Selangor|Terengganu
+MZ	Cabo Delgado|Gaza|Inhambane|Manica|Maputo|Maputo City|Nampula|Niassa|Sofala|Tete|Zambezia
+NA	Erongo|Hardap|Karas|Kavango East|Kavango West|Khomas|Kunene|Ohangwena|Omaheke|Omusati|Oshana|Oshikoto|Otjozondjupa|Zambezi
+NC	Loyalty Islands|North Province|South Province
+NE	Agadez|Diffa|Dosso|Maradi|Niamey|Tahoua|Tillaberi|Zinder
+NG	Abia|Abuja Federal Capital Territory|Adamawa|Akwa Ibom|Anambra|Bauchi|Bayelsa|Benue|Borno|Cross River|Delta|Ebonyi|Edo|Ekiti|Enugu|Gombe|Imo|Jigawa|Kaduna|Kano|Katsina|Kebbi|Kogi|Kwara|Lagos|Nassarawa|Niger|Ogun|Ondo|Osun|Oyo|Plateau|Rivers|Sokoto|Taraba|Yobe|Zamfara
+NI	Atlantico Norte (RAAN)|Atlantico Sur|Boaco|Carazo|Chinandega|Chontales|Esteli|Granada|Jinotega|Leon|Madriz|Managua|Masaya|Matagalpa|Nueva Segovia|Rio San Juan|Rivas
+NL	Drenthe|Flevoland|Friesland|Gelderland|Groningen|Limburg|North Brabant|North Holland|Overijssel|South Holland|Utrecht|Zeeland
+NO	Akershus|Aust-Agder|Buskerud|Finnmark Fylke|Hedmark|Hordaland|More og Romsdal|Nord-Trondelag|Nordland|Oppland|Oslo|Ostfold|Rogaland|Sogn og Fjordane|Sor-Trondelag|Telemark|Troms|Vest-Agder|Vestfold
+NP	Central Region|Eastern Region|Far Western|Mid Western|Western Region
+NR	Aiwo|Anabar|Anibare|Baiti|Ijuw|Uaboe|Yaren
+NZ	Auckland|Bay of Plenty|Canterbury|Chatham Islands|Gisborne|Hawke's Bay|Manawatu-Wanganui|Marlborough|Nelson|Northland|Otago|Southland|Taranaki|Tasman|Waikato|Wellington|West Coast
+OM	Al Batinah|Al Buraimi|Al Wusta|Ash Sharqiyah|Az Zahirah|Muhafazat Masqat|Muhafazat ad Dakhiliyah|Musandam|Zufar
+PA	Bocas del Toro|Chiriqui|Cocle|Colon|Darien|Embera|Guna Yala|Herrera|Los Santos|Ngoebe-Bugle|Panama|Veraguas
+PE	Amazonas|Ancash|Apurimac|Arequipa|Ayacucho|Cajamarca|Callao|Cusco|Huancavelica|Huanuco|Ica|Junin|La Libertad|Lambayeque|Lima|Loreto|Madre de Dios|Moquegua|Pasco|Piura|Puno|San Martin|Tacna|Tumbes|Ucayali
+PF	Iles Australes|Iles Marquises|Iles Sous-le-Vent|Iles du Vent
+PG	Bougainville|Central Province|Chimbu|East New Britain|East Sepik|Eastern Highlands|Enga|Gulf|Hela|Jiwaka|Madang|Manus|Milne Bay|Morobe|National Capital|New Ireland|Northern Province|Sandaun|Southern Highlands|West New Britain|Western Highlands|Western Province
+PH	Autonomous Region in Muslim Mindanao|Bicol|Cagayan Valley|Calabarzon|Caraga|Central Luzon|Central Visayas|Cordillera|Davao|Eastern Visayas|Ilocos|Metro Manila|Mimaropa|Northern Mindanao|Soccsksargen|Western Visayas|Zamboanga Peninsula
+PK	Azad Kashmir|Balochistan|Federally Administered Tribal Areas|Gilgit-Baltistan|Islamabad|Khyber Pakhtunkhwa|Punjab|Sindh
+PL	Greater Poland Voivodeship|Kujawsko-Pomorskie|Lesser Poland Voivodeship|Lodz Voivodeship|Lower Silesian Voivodeship|Lublin Voivodeship|Lubusz|Masovian Voivodeship|Opole Voivodeship|Podlasie|Pomeranian Voivodeship|Silesian Voivodeship|Subcarpathian Voivodeship|Swietokrzyskie|Warmian-Masurian Voivodeship|West Pomeranian Voivodeship
+PM	Miquelon-Langlade|Saint-Pierre
+PR	Adjuntas|Aguada|Aguadilla|Aguas Buenas|Aibonito|Anasco|Arecibo|Arroyo|Barceloneta|Barranquitas|Bayamon|Cabo Rojo|Caguas|Camuy|Canovanas|Carolina|Catano|Cayey|Ceiba|Ciales|Cidra|Coamo|Comerio|Corozal|Culebra|Dorado|Fajardo|Florida|Guanica|Guayama|Guayanilla|Guaynabo|Gurabo|Hatillo|Hormigueros|Humacao|Isabela|Juana Diaz|Lajas|Lares|Las Marias|Las Piedras|Loiza|Luquillo|Manati|Maricao|Maunabo|Mayaguez|Moca|Morovis|Municipio de Jayuya|Municipio de Juncos|Naguabo|Naranjito|Orocovis|Patillas|Penuelas|Ponce|Quebradillas|Rincon|Rio Grande|Sabana Grande|Salinas|San German|San Juan|San Lorenzo|San Sebastian|Santa Isabel Municipio|Toa Alta|Toa Baja|Trujillo Alto|Utuado|Vega Alta|Vega Baja|Vieques Municipality|Villalba|Yabucoa|Yauco
+PS	Gaza Strip|West Bank
+PT	Aveiro|Azores|Beja|Braga|Braganca|Castelo Branco|Coimbra|Evora|Faro|Guarda|Leiria|Lisbon|Madeira|Portalegre|Porto|Santarem|Setubal|Viana do Castelo|Vila Real|Viseu
+PW	Aimeliik|Airai|Angaur|Hatohobei|Kayangel|Koror|Melekeok|Ngaraard|Ngarchelong|Ngardmau|Ngaremlengui|Ngatpang|Ngchesar|Ngiwal|Peleliu|Sonsorol
+PY	Alto Paraguay|Alto Parana|Amambay|Asuncion|Boqueron|Caaguazu|Caazapa|Canindeyu|Central|Concepcion|Cordillera|Guaira|Itapua|Misiones|Neembucu|Paraguari|Presidente Hayes|San Pedro
+QA	Al Khawr|Al Wakrah|Baladiyat Umm Salal|Baladiyat ad Dawhah|Baladiyat ar Rayyan|Baladiyat az Za`ayin|Madinat ash Shamal
+RE	Reunion
+RO	Alba|Arad|Arges|Bacau|Bihor|Bistrita-Nasaud|Botosani|Braila|Brasov|Bucuresti|Buzau|Calarasi|Caras-Severin|Cluj|Constanta|Covasna|Dambovita|Dolj|Galati|Giurgiu|Gorj|Harghita|Hunedoara|Ialomita|Iasi|Ilfov|Maramures|Mehedinti|Mures|Neamt|Olt|Prahova|Salaj|Satu Mare|Sibiu|Suceava|Teleorman|Timis|Tulcea|Valcea|Vaslui|Vrancea
+RS	Autonomna Pokrajina Vojvodina|Central Serbia
+RU	Adygeya|Altai Krai|Altay|Amur|Arkhangelskaya|Astrakhan|Bashkortostan|Belgorod|Brjansk|Chechnya|Chelyabinsk|Chukotskiy Avtonomnyy Okrug|Chuvashia|Dagestan|Ingushetiya|Irkutsk|Ivanovo|Jaroslavl|Jewish Autonomous Oblast|Kabardino-Balkariya|Kaliningrad|Kalmykiya|Kaluga|Kamtsjatka|Karachayevo-Cherkesiya|Kemerovo|Khabarovsk Krai|Khakasiya|Khanty-Mansiyskiy Avtonomnyy Okrug|Kirov|Komi Republic|Kostroma|Krasnodarskiy|Krasnoyarskiy|Kurgan|Kursk|Leningrad|Lipetsk|Magadan|Mariy-El|Mordoviya|Moscow|Moskovskaya|Murmansk|Nenetskiy Avtonomnyy Okrug|Nizjnij Novgorod|North Ossetia|Novgorod|Novosibirsk|Omsk|Orenburg|Orjol|Penza|Perm|Primorskiy|Pskov|Republic of Karelia|Respublika Buryatiya|Rjazan|Rostov|Sakha|Sakhalin|Samara|Saratov|Smolensk|St.-Petersburg|Stavropol'skiy|Sverdlovsk|Tambov|Tatarstan|Tjumen|Tomsk|Transbaikal Territory|Tula|Tverskaya|Tyva|Udmurtiya|Ulyanovsk|Vladimir|Volgograd|Vologda|Voronezj|Yamalo-Nenetskiy Avtonomnyy Okrug
+RW	Eastern Province|Kigali|Northern Province|Southern Province|Western Province
+SA	Al Jawf|Al Madinah al Munawwarah|Al-Qassim|Ar Riyad|Eastern Province|Jizan|Makkah|Mintaqat Ha'il|Mintaqat Tabuk|Mintaqat `Asir|Mintaqat al Bahah|Najran|Northern Borders
+SB	Central Province|Choiseul|Guadalcanal|Isabel|Makira|Malaita|Temotu|Western Province
+SC	Anse Boileau|Anse Royale|Beau Vallon|Bel Ombre|Cascade|English River|Port Glaud|Takamaka
+SD	Al Jazirah|Al Qadarif|Blue Nile|Central Darfur|Eastern Darfur|Kassala|Khartoum|Northern Darfur|Northern State|Red Sea|River Nile|Shamal Kurdufan|Sinnar|Southern Darfur|Southern Kordofan|Western Darfur|White Nile
+SE	Blekinge|Dalarna|Gaevleborg|Gotland|Halland|Jaemtland|Joenkoeping|Kalmar|Kronoberg|Norrbotten|OErebro|OEstergoetland|Skane|Soedermanland|Stockholm|Uppsala|Vaermland|Vaesterbotten|Vaesternorrland|Vaestmanland|Vaestra Goetaland
+SH	Ascension|Saint Helena|Tristan da Cunha
+SI	Ajdovscina|Apace|Beltinci|Benedikt|Bistrica ob Sotli|Bled|Bloke|Bohinj|Borovnica|Bovec|Braslovce|Brda|Brezice|Brezovica|Cankova|Celje|Cerklje na Gorenjskem|Cerknica|Cerkno|Cerkvenjak|Crensovci|Crna na Koroskem|Crnomelj|Destrnik|Divaca|Dobje|Dobrepolje|Dobrna|Dobrova-Horjul-Polhov Gradec|Dobrovnik-Dobronak|Dol pri Ljubljani|Dolenjske Toplice|Domzale|Dornava|Dravograd|Duplek|Gorenja Vas-Poljane|Gorisnica|Gorje|Gornja Radgona|Gornji Grad|Gornji Petrovci|Grad|Grosuplje|Hajdina|Hoce-Slivnica|Hodos-Hodos|Horjul|Hrastnik|Hrpelje-Kozina|Idrija|Ig|Ilirska Bistrica|Ivancna Gorica|Izola-Isola|Jesenice|Jezersko|Jursinci|Kamnik|Kanal|Kidricevo|Kobarid|Kobilje|Kocevje|Komen|Komenda|Koper-Capodistria|Kostanjevica na Krki|Kostel|Kozje|Kranj|Kranjska Gora|Krizevci|Krsko|Kungota|Kuzma|Lasko|Lenart|Lendava-Lendva|Litija|Ljubljana|Ljubno|Ljutomer|Log-Dragomer|Logatec|Loska Dolina|Loski Potok|Lovrenc na Pohorju|Luce|Lukovica|Majsperk|Makole|Maribor|Markovci|Medvode|Menges|Metlika|Mezica|Miklavz na Dravskem Polju|Miren-Kostanjevica|Mirna Pec|Mislinja|Mokronog-Trebelno|Moravce|Moravske Toplice|Mozirje|Murska Sobota|Muta|Naklo|Nazarje|Nova Gorica|Novo Mesto|Odranci|Oplotnica|Ormoz|Osilnica|Pesnica|Piran-Pirano|Pivka|Podcetrtek|Podlehnik|Podvelka|Poljcane|Polzela|Postojna|Prebold|Preddvor|Prevalje|Ptuj|Puconci|Race-Fram|Radece|Radenci|Radlje ob Dravi|Radovljica|Ravne na Koroskem|Razkrizje|Recica ob Savinji|Rence-Vogrsko|Ribnica|Ribnica na Pohorju|Rogaska Slatina|Rogasovci|Rogatec|Ruse|Salovci|Selnica ob Dravi|Semic|Sempeter-Vrtojba|Sencur|Sentilj|Sentjernej|Sentjur pri Celju|Sentrupert|Sevnica|Sezana|Skocjan|Skofja Loka|Skofljica|Slovenj Gradec|Slovenska Bistrica|Slovenska Konjice|Smarje pri Jelsah|Smartno ob Paki|Smartno pri Litiji|Sodrazica|Solcava|Sostanj|Sredisce ob Dravi|Starse|Store|Straza|Sveta Ana|Sveta Trojica v Slovenskih Goricah|Sveti Andraz v Slovenskih Goricah|Sveti Jurij|Sveti Jurij v Slovenskih Goricah|Sveti Tomaz|Tabor|Tisina|Tolmin|Trbovlje|Trebnje|Trnovska Vas|Trzic|Trzin|Turnisce|Velenje|Velika Polana|Velike Lasce|Verzej|Videm|Vipava|Vitanje|Vodice|Vojnik|Vransko|Vrhnika|Vuzenica|Zagorje ob Savi|Zalec|Zavrc|Zelezniki|Zetale|Ziri|Zirovnica|Zrece|Zuzemberk
+SJ	Jan Mayen|Svalbard
+SK	Banskobystricky|Bratislavsky|Kosicky|Nitriansky|Presovsky|Trenciansky|Trnavsky|Zilinsky
+SL	Eastern Province|Northern Province|Southern Province|Western Area
+SM	Acquaviva|Borgo Maggiore|Chiesanuova|Domagnano|Faetano|Fiorentino|Montegiardino|San Marino|Serravalle
+SN	Dakar|Diourbel|Fatick|Kaffrine|Kaolack|Kedougou|Kolda|Louga|Matam|Saint-Louis|Sedhiou|Tambacounda|Thies|Ziguinchor
+SO	Awdal|Bakool|Banaadir|Bari|Bay|Galguduud|Gedo|Hiiraan|Lower Juba|Lower Shabeelle|Middle Juba|Middle Shabele|Mudug|Nugaal|Sanaag|Sool|Togdheer|Woqooyi Galbeed
+SR	Brokopondo|Commewijne|Coronie|Marowijne|Nickerie|Para|Paramaribo|Saramacca|Wanica
+SS	Central Equatoria|Eastern Equatoria|Jonglei|Lakes|Northern Bahr al Ghazal|Unity|Upper Nile|Warrap|Western Bahr al Ghazal|Western Equatoria
+ST	Principe|Sao Tome Island
+SV	Ahuachapan|Cabanas|Chalatenango|Cuscatlan|La Libertad|La Paz|La Union|Morazan|San Miguel|San Salvador|San Vicente|Santa Ana|Sonsonate|Usulutan
+SY	Al-Hasakah|Aleppo|Ar-Raqqah|As-Suwayda|Daraa|Deir ez-Zor|Dimashq|Hama|Homs|Idlib|Latakia|Quneitra|Rif-dimashq|Tartus
+SZ	Hhohho|Lubombo|Manzini|Shiselweni
+TD	Barh el Gazel|Batha|Biltine|Borkou|Chari-Baguirmi|Ennedi-Est|Ennedi-Ouest|Guera|Hadjer-Lamis|Kanem|Lac|Logone Occidental|Logone Oriental|Mandoul|Mayo-Kebbi Est|Mayo-Kebbi Ouest|Moyen-Chari|Ouaddai|Salamat|Sila|Tandjile|Tibesti
+TF	Kerguelen
+TG	Centrale|Kara|Maritime|Plateaux|Savanes
+TH	Amnat Charoen|Ang Thong|Bangkok|Buriram|Chachoengsao|Chai Nat|Chaiyaphum|Changwat Bueng Kan|Changwat Nong Bua Lamphu|Changwat Ubon Ratchathani|Changwat Udon Thani|Chanthaburi|Chiang Mai|Chiang Rai|Chon Buri|Chumphon|Kalasin|Kamphaeng Phet|Kanchanaburi|Khon Kaen|Krabi|Lampang|Lamphun|Loei|Lop Buri|Mae Hong Son|Maha Sarakham|Mukdahan|Nakhon Nayok|Nakhon Pathom|Nakhon Phanom|Nakhon Ratchasima|Nakhon Sawan|Nakhon Si Thammarat|Nan|Narathiwat|Nong Khai|Nonthaburi|Pathum Thani|Pattani|Phangnga|Phatthalung|Phayao|Phetchabun|Phetchaburi|Phichit|Phitsanulok|Phra Nakhon Si Ayutthaya|Phrae|Phuket|Prachin Buri|Prachuap Khiri Khan|Ranong|Ratchaburi|Rayong|Roi Et|Sa Kaeo|Sakon Nakhon|Samut Prakan|Samut Sakhon|Samut Songkhram|Sara Buri|Satun|Sing Buri|Sisaket|Songkhla|Sukhothai|Suphan Buri|Surat Thani|Surin|Tak|Trang|Trat|Uthai Thani|Uttaradit|Yala|Yasothon
+TJ	Dushanbe|Gorno-Badakhshan|Khatlon|Republican Subordination|Viloyati Sughd
+TK	Atafu|Fakaofo|Nukunonu
+TL	Aileu|Ainaro|Baucau|Bobonaro|Cova Lima|Dili|Ermera|Lautem|Liquica|Manatuto|Manufahi|Oecusse|Viqueque
+TM	Ahal|Balkan|Dasoguz|Lebap|Mary
+TN	Al Mahdiyah|Al Munastir|Al Qasrayn|Al Qayrawan|Ariana|Bajah|Banzart|Bin 'Arus|Gafsa|Jundubah|Kef|Madanin|Manouba|Nabul|Qabis|Qibili|Safaqis|Sidi Bu Zayd|Silyanah|Susah|Tataouine|Tawzar|Tunis|Zaghwan
+TO	'Eua|Ha`apai|Niuas|Tongatapu|Vava`u
+TR	Adana|Adiyaman|Afyonkarahisar|Agri|Aksaray|Amasya|Ankara|Antalya|Ardahan|Artvin|Aydin|Balikesir|Bartin|Batman|Bayburt|Bilecik|Bingoel|Bitlis|Bolu|Burdur|Bursa|Canakkale|Cankiri|Corum|Denizli|Diyarbakir|Duzce|Edirne|Elazig|Erzincan|Erzurum|Eskisehir|Gaziantep|Giresun|Gumushane|Hakkari|Hatay|Igdir|Isparta|Istanbul|Izmir|Kahramanmaras|Karabuk|Karaman|Kars|Kastamonu|Kayseri|Kilis|Kirikkale|Kirklareli|Kirsehir|Kocaeli|Konya|Kuetahya|Malatya|Manisa|Mardin|Mersin|Mugla|Mus|Nevsehir|Nigde|Ordu|Osmaniye|Rize|Sakarya|Samsun|Sanliurfa|Siirt|Sinop|Sirnak|Sivas|Tekirdag|Tokat|Trabzon|Tunceli|Usak|Van|Yalova|Yozgat|Zonguldak
+TT	Borough of Arima|Chaguanas|City of Port of Spain|City of San Fernando|Couva-Tabaquite-Talparo|Diego Martin|Eastern Tobago|Mayaro|Penal/Debe|Point Fortin|Princes Town|San Juan/Laventille|Sangre Grande|Siparia|Tobago|Tunapuna/Piarco
+TV	Funafuti|Nanumanga|Niutao|Nui|Nukufetau|Vaitupu
+TW	Fukien|Kaohsiung|Taipei|Taiwan
+TZ	Arusha|Dar es Salaam|Dodoma|Geita|Iringa|Kagera|Katavi|Kigoma|Kilimanjaro|Lindi|Manyara|Mara|Mbeya|Morogoro|Mtwara|Mwanza|Njombe|Pemba North|Pemba South|Pwani|Rukwa|Ruvuma|Shinyanga|Simiyu|Singida|Tabora|Tanga|Zanzibar Central/South|Zanzibar North|Zanzibar Urban/West
+UA	Cherkasy|Chernihiv|Chernivtsi|Crimea|Dnipropetrovsk|Donetsk|Ivano-Frankivsk|Kharkiv|Kherson|Khmelnytskyi|Kiev|Kirovohrad|Kyiv City|Luhansk|Lviv|Misto Sevastopol'|Mykolaiv|Odessa|Poltava|Rivne|Sumy|Ternopil|Vinnyts'ka|Volyn|Zakarpattia|Zaporizhia|Zhytomyr
+UG	Central Region|Eastern Region|Northern Region|Western Region
+US	Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|Washington, D.C.|West Virginia|Wisconsin|Wyoming
+UY	Artigas|Canelones|Cerro Largo|Colonia|Durazno|Flores|Florida|Lavalleja|Maldonado|Montevideo|Paysandu|Rio Negro|Rivera|Rocha|Salto|San Jose|Soriano|Tacuarembo|Treinta y Tres
+UZ	Andijon|Bukhara|Fergana|Jizzax|Karakalpakstan|Namangan|Navoiy|Qashqadaryo|Samarqand|Sirdaryo|Surxondaryo|Toshkent|Toshkent Shahri|Xorazm
+VC	Charlotte|Grenadines|Saint Andrew|Saint David|Saint George|Saint Patrick
+VE	Amazonas|Anzoategui|Apure|Aragua|Barinas|Bolivar|Capital|Carabobo|Cojedes|Delta Amacuro|Falcon|Guarico|Lara|Merida|Miranda|Monagas|Nueva Esparta|Portuguesa|Sucre|Tachira|Trujillo|Vargas|Yaracuy|Zulia
+VI	Saint Croix Island|Saint John Island|Saint Thomas Island
+VN	An Giang|Ba Ria-Vung Tau|Bac Giang|Bac Kan|Bac Lieu|Bac Ninh|Ben Tre|Binh Dinh|Binh Duong|Binh Phuoc|Binh Thuan|Ca Mau|Can Tho|Cao Bang|Da Nang|Dac Lak|Dak Nong|Dong Nai|Dong Thap|Gia Lai|Ha Giang|Ha Nam|Ha Noi|Ha Tinh|Hai Duong|Hai Phong|Hau Giang|Ho Chi Minh City|Hoa Binh|Hung Yen|Huyen Dien Bien|Khanh Hoa|Kien Giang|Kon Tum|Lai Chau|Lam Dong|Lang Son|Lao Cai|Long An|Nam Dinh|Nghe An|Ninh Binh|Ninh Thuan|Phu Tho|Phu Yen|Quang Binh|Quang Nam|Quang Ngai|Quang Ninh|Quang Tri|Soc Trang|Son La|Tay Ninh|Thai Binh|Thai Nguyen|Thanh Hoa|Thua Thien-Hue|Tien Giang|Tra Vinh|Tuyen Quang|Vinh Long|Vinh Phuc|Yen Bai
+VU	Malampa|Penama|Sanma|Shefa|Tafea|Torba
+WF	Circonscription d'Alo|Circonscription d'Uvea|Circonscription de Sigave
+WS	A'ana|Aiga-i-le-Tai|Atua|Fa`asaleleaga|Gagaifomauga|Palauli|Tuamasaga|Va`a-o-Fonoti|Vaisigano
+XK	Ferizaj|Gjakova|Gjilan|Mitrovica|Pec|Pristina|Prizren
+YE	Abyan|Ad Dali'|Aden|Al Jawf|Al Mahrah|Al Mahwit|Amanat Al Asimah|Dhamar|Hajjah|Ibb|Lahij|Ma'rib|Muhafazat Hadramawt|Muhafazat al Bayda'|Muhafazat al Hudaydah|Omran|Raymah|Sa'dah|Sanaa|Shabwah|Soqatra Governorate|Ta'izz
+YT	Acoua|Bandraboua|Bandrele|Boueni|Chiconi|Chirongui|Dembeni|Dzaoudzi|Kani-Keli|Koungou|M'Tsangamouji|Mamoudzou|Mtsamboro|Ouangani|Pamandzi|Sada|Tsingoni
+ZA	Eastern Cape|Gauteng|KwaZulu-Natal|Limpopo|Mpumalanga|North-West|Northern Cape|Orange Free State|Western Cape
+ZM	Central|Copperbelt|Eastern|Luapula|Lusaka|North-Western|Northern|Southern|Western
+ZW	Bulawayo|Harare|Manicaland|Mashonaland Central|Mashonaland East|Mashonaland West|Masvingo|Matabeleland North|Matabeleland South|Midlands

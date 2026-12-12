@@ -36,6 +36,8 @@
   --hairline: 1px;
   /* Trips: the route's amber, deep enough to read as text on white. */
   --trip-amber: oklch(0.56 0.13 60);
+  --visit-on-bg: oklch(0.92 0.06 75);
+  --visit-on-text: oklch(0.38 0.09 60);
 
   --ease-out: cubic-bezier(0.19, 1, 0.22, 1);
   --ease-press: cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -67,6 +69,8 @@
     --text-dim: #a1a1a6;
     --text-faint: #8e8e93;
     --trip-amber: oklch(0.82 0.13 72);
+    --visit-on-bg: oklch(0.4 0.08 68);
+    --visit-on-text: oklch(0.93 0.07 80);
     --accent: #0a84ff;
     --accent-hover: #339aff;
     --accent-soft: rgb(10 132 255 / 0.2);
@@ -3613,18 +3617,24 @@ body.dragging-face * {
   top: 12px;
   left: 12px;
   z-index: 2;
+}
+/* A segmented control over a dark map or globe, in either theme. */
+.seg.on-dark {
   background: oklch(0.2 0.01 255 / 0.72);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.14);
 }
-.trip-map-mode .seg-item {
+.seg.on-dark .seg-item {
   color: oklch(1 0 0 / 0.8);
+  font-variant-numeric: tabular-nums;
 }
-.trip-map-mode .seg-item:hover:not(.on) {
-  background: oklch(1 0 0 / 0.08);
+@media (hover: hover) and (pointer: fine) {
+  .seg.on-dark .seg-item:hover:not(.on) {
+    background: oklch(1 0 0 / 0.08);
+  }
 }
-.trip-map-mode .seg-item.on {
+.seg.on-dark .seg-item.on {
   background: oklch(1 0 0 / 0.2);
   color: #fff;
   box-shadow: none;
@@ -4284,4 +4294,450 @@ body.dragging-face * {
   .trip-log {
     flex-basis: 280px;
   }
+}
+
+/* ============================================================
+   Travel: the night globe, records and where you've been.
+   ============================================================ */
+.travel-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.travel-stage {
+  /* Space is dark in both themes. */
+  --amber: oklch(0.85 0.12 75);
+  position: relative;
+  height: clamp(420px, 64vh, 680px);
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(ellipse 70% 80% at 62% 50%, oklch(0.2 0.035 262), transparent 70%),
+    oklch(0.11 0.02 262);
+}
+.night-globe {
+  position: absolute;
+  inset: 0;
+}
+.night-globe-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+.night-globe-canvas:active {
+  cursor: grabbing;
+}
+.night-globe-canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--amber);
+}
+.night-globe-air {
+  /* The atmosphere: a soft blue halo just outside the globe's edge. */
+  position: absolute;
+  left: var(--globe-x, 50%);
+  top: var(--globe-y, 50%);
+  width: calc(var(--globe-r, 200px) * 2.5);
+  height: calc(var(--globe-r, 200px) * 2.5);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side,
+    oklch(0.55 0.14 255 / 0.32) 0%,
+    oklch(0.55 0.14 255 / 0.32) 78%,
+    oklch(0.6 0.14 255 / 0.22) 82%,
+    oklch(0.5 0.12 260 / 0.08) 90%,
+    transparent 100%
+  );
+}
+.flat-night {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px 24px 24px 300px;
+}
+.travel-stage.narrow .flat-night {
+  padding: 56px 16px 150px;
+}
+.flat-night-map {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  aspect-ratio: 2;
+}
+.flat-night-map img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 8px;
+}
+.flat-night-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, oklch(0.98 0.03 85), oklch(0.8 0.14 70 / 0.6) 45%, transparent 70%);
+}
+.travel-cards {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 1;
+  width: 264px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.travel-card {
+  padding: 12px 14px 13px;
+  border-radius: 12px;
+  background: oklch(0.17 0.02 262 / 0.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.12);
+}
+.travel-card dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: oklch(1 0 0 / 0.62);
+}
+.travel-card dd {
+  margin: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.travel-card-value {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.travel-card-unit {
+  margin-left: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: oklch(1 0 0 / 0.7);
+}
+.travel-card-sub {
+  font-size: 12px;
+  line-height: 1.4;
+  color: oklch(1 0 0 / 0.7);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.travel-stage.narrow .travel-cards {
+  top: auto;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  width: auto;
+  flex-direction: row;
+}
+.travel-stage.narrow .travel-card {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+}
+.travel-stage.narrow .travel-card-value {
+  font-size: 22px;
+}
+.travel-stage.narrow .travel-card-sub {
+  display: none;
+}
+.travel-years {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 1;
+}
+.travel-stage.narrow .travel-years {
+  top: 12px;
+  right: 12px;
+}
+.travel-replay-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 16px;
+  background: oklch(0.2 0.01 255 / 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.16);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition: transform 150ms var(--ease-press), background-color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .travel-replay-btn:hover {
+    background: oklch(0.28 0.01 255 / 0.8);
+  }
+}
+.travel-replay-btn:active {
+  transform: scale(0.97);
+}
+/* 44px hit areas for touch, without growing the controls. */
+.travel-replay-btn,
+.visit-more {
+  position: relative;
+}
+.travel-replay-btn::before,
+.visit-more::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+.travel-play {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1;
+}
+.travel-stage.narrow .travel-play {
+  top: 56px;
+  bottom: auto;
+  right: 12px;
+}
+.travel-replay {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 22px;
+  background: oklch(0.17 0.02 262 / 0.7);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.14);
+}
+.travel-stage.narrow .travel-replay {
+  top: 56px;
+  bottom: auto;
+  right: 12px;
+}
+.travel-replay-month {
+  min-width: 8ch;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.travel-replay-km {
+  min-width: 9ch;
+  font-size: 15px;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.travel-none {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: calc(100% - 48px);
+  width: max-content;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: oklch(0.17 0.02 262 / 0.7);
+  font-size: 13px;
+  color: oklch(1 0 0 / 0.8);
+}
+.travel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding: 28px 28px 40px;
+  max-width: 1200px;
+}
+.travel-h {
+  margin: 0 0 14px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.records {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.record {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-sunken);
+  color: var(--text);
+  text-align: left;
+  box-shadow: var(--shadow);
+  transition: box-shadow 150ms ease;
+}
+button.record {
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.record:hover {
+    box-shadow: var(--shadow), 0 6px 20px -8px rgb(0 0 0 / 0.25);
+  }
+  button.record:hover .record-photo .thumb img {
+    transform: scale(1.03);
+  }
+}
+.record-photo {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--tile-placeholder);
+}
+.record-photo .thumb img {
+  outline: none;
+  transition: transform 300ms var(--ease-out);
+}
+.record-swatch {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, oklch(0.82 0.12 75), oklch(0.6 0.16 40));
+}
+.record-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 14px;
+}
+.record-value {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.record-unit {
+  margin-left: 3px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-dim);
+}
+.record-caption {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+.visits {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.visit {
+  padding: 16px 18px 18px;
+  border-radius: 12px;
+  background: var(--bg-sunken);
+}
+.visit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.visit-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.visit-count {
+  font-size: 13px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.visit-bar {
+  height: 4px;
+  margin: 10px 0 14px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--control-bg);
+}
+.visit-bar span {
+  display: block;
+  height: 100%;
+  background: var(--trip-amber);
+  transform-origin: left;
+}
+.visit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.visit-chips li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--control-bg);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.visit-chips li.on {
+  background: var(--visit-on-bg);
+  color: var(--visit-on-text);
+  font-weight: 500;
+}
+.visit-chips li:has(.visit-more) {
+  padding: 0;
+  background: none;
+}
+.visit-more {
+  position: relative;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .record-photo .thumb img {
+    transition: none;
+  }
+  button.record:hover .record-photo .thumb img {
+    transform: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

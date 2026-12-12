@@ -20,6 +20,7 @@ import { SlideshowSetup } from "./components/SlideshowSetup";
 import { SlideshowPlayer } from "./components/SlideshowPlayer";
 import { OccasionsView } from "./components/OccasionsView";
 import { TripsView } from "./components/TripsView";
+import { TravelView } from "./components/TravelView";
 import { TripView } from "./components/TripView";
 import { HomePicker } from "./components/HomePicker";
 import { Icon, type IconName } from "./components/Icons";
@@ -160,6 +161,7 @@ const VIEW_META: Record<View["id"], { title: string; icon: IconName; empty: stri
   pdfs: { title: "PDFs", icon: "pdf", empty: "No PDFs", hint: "PDF documents in this folder appear here." },
   occasions: { title: "Occasions", icon: "calendar", empty: "", hint: "" },
   trips: { title: "Trips", icon: "suitcase", empty: "", hint: "" },
+  travel: { title: "Travel", icon: "globe", empty: "", hint: "" },
   trip: { title: "Trip", icon: "suitcase", empty: "", hint: "" },
   duplicates: { title: "Duplicates", icon: "duplicates", empty: "", hint: "" },
   deleted: { title: "Recently Deleted", icon: "trash", empty: "", hint: "" },
@@ -999,7 +1001,7 @@ export default function App() {
   const isGrid = searching || !!scope;
   const showMoments = !searching && view.id === "library" && segment !== "all";
   const filtersApply =
-    view.id !== "occasions" && view.id !== "duplicates" && view.id !== "deleted" && view.id !== "trips" && view.id !== "trip";
+    view.id !== "occasions" && view.id !== "duplicates" && view.id !== "deleted" && view.id !== "trips" && view.id !== "trip" && view.id !== "travel";
   const hasFacets = activeFacetCount(filter) > 0;
 
   const toolbarActions = (() => {
@@ -1168,6 +1170,14 @@ export default function App() {
             dataVersion={dataVersion}
             onOpenAsset={(a, from, list) => openViewer(a, from, list)}
             onMissing={() => goTo({ id: "trips" })}
+          />
+        );
+      case "travel":
+        return (
+          <TravelView
+            dataVersion={dataVersion}
+            onOpenAsset={(a, from, list) => openViewer(a, from, list)}
+            onOpenTrip={(id, name) => goTo({ id: "trip", tripId: id, name })}
           />
         );
       case "duplicates":

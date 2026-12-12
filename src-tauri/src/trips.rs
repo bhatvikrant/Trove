@@ -49,10 +49,10 @@ pub struct Point {
 }
 
 impl Point {
-    fn in_air(&self) -> bool {
+    pub fn in_air(&self) -> bool {
         self.alt.is_some_and(|a| a > AIR_ALT_M)
     }
-    fn local_date(&self) -> NaiveDate {
+    pub fn local_date(&self) -> NaiveDate {
         DateTime::from_timestamp(self.ts + self.tz_min as i64 * 60, 0)
             .map(|d| d.date_naive())
             .unwrap_or_default()

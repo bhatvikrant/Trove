@@ -512,6 +512,86 @@ function mockTrips() {
     };
   });
 }
+// ---- Travel stats: built from the mock trips plus everyday photos at home ----
+const IN_REGIONS = ["Andaman and Nicobar Islands","Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chandigarh","Chhattisgarh","Dadra and Nagar Haveli","Daman and Diu","Goa","Gujarat","Haryana","Himachal Pradesh","Jharkhand","Karnataka","Kashmir","Kerala","Laccadives","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram","NCT","Nagaland","Odisha","Pondicherry","Punjab","Rajasthan","Sikkim","Tamil Nadu","Telangana","Tripura","Uttar Pradesh","Uttarakhand","West Bengal"];
+const JP_REGIONS = ["Aichi","Akita","Aomori","Chiba","Ehime","Fukui","Fukuoka","Fukushima","Gifu","Gunma","Hiroshima","Hokkaido","Hyōgo","Ibaraki","Ishikawa","Iwate","Kagawa","Kagoshima","Kanagawa","Kōchi","Kumamoto","Kyoto","Mie","Miyagi","Miyazaki","Nagano","Nagasaki","Nara","Niigata","Ōita","Okayama","Okinawa","Osaka","Saga","Saitama","Shiga","Shimane","Shizuoka","Tochigi","Tokushima","Tokyo","Tottori","Toyama","Wakayama","Yamagata","Yamaguchi","Yamanashi"];
+function mockTravel(year: number | null) {
+  const all = mockTrips();
+  const trips = all.filter((t) => year === null || Number(t.startDate.slice(0, 4)) === year);
+  const home = mockHome ?? DELHI;
+  const imgs = live().filter((a) => a.kind === "image");
+  const yearStart = year === null ? 1_735_689_600 : Math.floor(Date.UTC(year, 0, 1) / 1000);
+  // Everyday photos around home through the year, plus each trip's stops.
+  const glows = [
+    ...Array.from({ length: 14 }, (_, i) => ({
+      lat: home.lat + Math.sin(i * 2.1) * 0.25,
+      lon: home.lon + Math.cos(i * 1.7) * 0.3,
+      n: 40 - i * 2,
+      ts: yearStart + i * 20 * 86400,
+    })),
+    ...trips.flatMap((t) => t.route.map((p) => ({ lat: p.lat, lon: p.lon, n: 5 + (p.day % 3) * 4, ts: p.ts }))),
+  ].sort((a, b) => a.ts - b.ts);
+  const routes = trips.map((t) => {
+    const back = hav(t.route[t.route.length - 1], home) > 700;
+    return {
+      id: t.id,
+      name: t.name,
+      startTs: t.startTs,
+      points: [[home.lat, home.lon, t.startTs], ...t.route.map((p) => [p.lat, p.lon, p.ts]), [home.lat, home.lon, t.endTs]],
+      flights: [false, ...t.route.map((p) => p.flight), back],
+    };
+  });
+  const leh = trips.find((t) => t.name.startsWith("Leh"));
+  const kyoto = trips.find((t) => t.name.startsWith("Kyoto"));
+  const days = trips.flatMap((t) => t.days.map((d) => ({ t, d })));
+  const longest = days.sort((a, b) => b.d.km - a.d.km)[0];
+  const pick = (i: number) => imgs[i % imgs.length];
+  const visitedIn = new Map<string, number>([["NCT", 210]]);
+  const visitedJp = new Map<string, number>();
+  for (const t of trips)
+    for (const r of t.regions) {
+      const name = r === "Ladakh" ? "Kashmir" : r;
+      const m = t.countries[0] === "Japan" ? visitedJp : visitedIn;
+      m.set(name, (m.get(name) ?? 0) + t.count);
+    }
+  const visit = (country: string, code: string, m: Map<string, number>, known: string[]) => ({
+    country,
+    code,
+    photos: [...m.values()].reduce((a, b) => a + b, 0),
+    regions: [...m].map(([name, photos]) => ({ name, photos })).sort((a, b) => b.photos - a.photos),
+    known,
+  });
+  const visited = [visit("India", "IN", visitedIn, IN_REGIONS), ...(visitedJp.size ? [visit("Japan", "JP", visitedJp, JP_REGIONS)] : [])];
+  const records = [pick(3), pick(7), pick(11), pick(15), pick(19), pick(23)];
+  return {
+    home: { ...home, name: mockHome ? "Somewhere" : "New Delhi", country: "India", chosen: !!mockHome },
+    years: [2026, 2025],
+    totals: {
+      located: glows.reduce((n, g) => n + g.n, 0),
+      trips: trips.length,
+      nights: trips.reduce((n, t) => n + t.nights, 0),
+      kmGround: trips.reduce((n, t) => n + t.kmGround, 0),
+      kmAir: trips.reduce((n, t) => n + t.kmAir, 0),
+      flights: trips.reduce((n, t) => n + t.flights, 0),
+      countries: visited.length,
+      regions: visited.reduce((n, v) => n + v.regions.length, 0),
+      cities: new Set(trips.flatMap((t) => t.cities)).size + 1,
+    },
+    highest: leh ? { id: records[0].id, value: 5359, place: "Khardung La", country: "India", date: leh.days[1].date } : null,
+    farthest: kyoto ? { id: records[1].id, value: 5948, place: "Osaka", country: "Japan", date: kyoto.days[0].date } : null,
+    longestDay: longest
+      ? { date: longest.d.date, km: longest.d.km, tripId: longest.t.id, tripName: longest.t.name, places: longest.d.places, coverId: records[2].id }
+      : null,
+    topPlace: trips.length ? { city: leh ? "Leh" : trips[0].cities[0], country: "India", count: 34, coverId: records[3].id } : null,
+    golden: { count: 61, of: 468, coverId: records[4].id },
+    busiestDay: { date: trips[0]?.days[0].date ?? "2026-01-01", count: 87, place: "New Delhi", coverId: records[5].id },
+    visited,
+    glows,
+    routes,
+    assets: records,
+  };
+}
+
 const tripAssets = (id: string) => {
   const t = mockTrips().find((x) => x.id === id);
   if (!t) return [];
@@ -652,6 +732,7 @@ const handlers: Record<string, (a: Args) => unknown> = {
     };
   },
   get_trip: ({ id }) => mockTrips().find((t) => t.id === id) ?? null,
+  get_travel: ({ year }) => mockTravel(year === null || year === undefined ? null : Number(year)),
   list_trip_assets: ({ id }) => tripAssets(String(id)),
   set_home: ({ lat, lon }) => {
     mockHome = lat === null ? null : { lat: Number(lat), lon: Number(lon) };

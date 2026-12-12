@@ -11,6 +11,7 @@ mod query;
 mod embed;
 mod sidecar;
 mod thumbs;
+mod travel;
 mod trips;
 mod vision;
 
@@ -2308,6 +2309,99 @@ async fn get_trip(id: String, state: State<'_, AppState>) -> Result<Option<TripD
     }))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BusiestDay {
+    /// Local date, `YYYY-MM-DD`.
+    date: String,
+    count: usize,
+    place: Option<String>,
+    cover_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TravelOverview {
+    home: Option<trips::Home>,
+    #[serde(flatten)]
+    stats: travel::Stats,
+    busiest_day: Option<BusiestDay>,
+    /// The photos the records point at, so each one can open.
+    assets: Vec<Asset>,
+}
+
+/// The day with the most photos and videos, located or not.
+fn busiest_day(conn: &Connection, year: Option<i32>) -> Result<Option<BusiestDay>, String> {
+    let yf = if year.is_some() { "AND year = ?1" } else { "" };
+    let binds: Vec<Bind> = year.map(|y| Box::new(y) as Bind).into_iter().collect();
+    let top = run_query(
+        conn,
+        &format!(
+            "SELECT year, month, day, COUNT(*) FROM assets WHERE kind IN ('image','video') {yf}
+             GROUP BY year, month, day ORDER BY 4 DESC, 1 DESC, 2 DESC, 3 DESC LIMIT 1"
+        ),
+        &binds,
+        |r| Ok((r.get::<_, i32>(0)?, r.get::<_, i32>(1)?, r.get::<_, i32>(2)?, r.get::<_, i64>(3)?)),
+    )?;
+    let Some((y, m, d, n)) = top.into_iter().next() else { return Ok(None) };
+    if n < 2 {
+        return Ok(None);
+    }
+    let day: Vec<Bind> = vec![Box::new(y), Box::new(m), Box::new(d)];
+    let place = run_query(
+        conn,
+        "SELECT place_city FROM assets WHERE year=?1 AND month=?2 AND day=?3 AND place_city IS NOT NULL
+         GROUP BY place_city ORDER BY COUNT(*) DESC LIMIT 1",
+        &day,
+        |r| r.get::<_, String>(0),
+    )?
+    .into_iter()
+    .next();
+    let cover_id = run_query(
+        conn,
+        &format!(
+            "SELECT id FROM assets WHERE year=?1 AND month=?2 AND day=?3 AND kind='image'
+             ORDER BY favorite DESC, capture_ts LIMIT 1 OFFSET {}",
+            0
+        ),
+        &day,
+        |r| r.get::<_, i64>(0),
+    )?
+    .into_iter()
+    .next();
+    Ok(Some(BusiestDay { date: format!("{y:04}-{m:02}-{d:02}"), count: n as usize, place, cover_id }))
+}
+
+/// Travel stats and the globe's data, for one year or all time.
+#[tauri::command]
+async fn get_travel(year: Option<i32>, state: State<'_, AppState>) -> Result<TravelOverview, String> {
+    let conn = state.db.lock().unwrap();
+    let (points, home, found) = compute_trips(&conn)?;
+    let stats = travel::stats(&points, &found, home.as_ref(), year);
+    let busiest_day = busiest_day(&conn, year)?;
+
+    let mut ids: Vec<i64> = [
+        stats.highest.as_ref().map(|s| s.id),
+        stats.farthest.as_ref().map(|s| s.id),
+        stats.longest_day.as_ref().and_then(|d| d.cover_id),
+        stats.top_place.as_ref().map(|p| p.cover_id),
+        stats.golden.as_ref().and_then(|g| g.cover_id),
+        busiest_day.as_ref().and_then(|d| d.cover_id),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let assets = if ids.is_empty() {
+        Vec::new()
+    } else {
+        let list = ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+        run_asset_query(&conn, &format!("SELECT {ASSET_COLS} FROM assets WHERE id IN ({list})"), &[])?
+    };
+    Ok(TravelOverview { home, stats, busiest_day, assets })
+}
+
 /// A trip's photos and videos: the located ones that make it up, plus
 /// camera shots without a location taken while it was on.
 #[tauri::command]
@@ -2572,6 +2666,7 @@ fn main() {
             get_trip,
             list_trip_assets,
             set_home,
+            get_travel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

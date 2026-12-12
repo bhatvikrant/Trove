@@ -118,6 +118,7 @@ export type View =
   | { id: "pdfs" }
   | { id: "occasions" }
   | { id: "trips" }
+  | { id: "travel" }
   | { id: "duplicates" }
   | { id: "deleted" }
   /** Drill-ins: one person, one pet kind, one place. */
@@ -464,4 +465,79 @@ export interface RoutePoint {
 export interface TripDetail extends Trip {
   days: TripDay[];
   route: RoutePoint[];
+}
+
+/** A photo that holds a travel record. */
+export interface TravelSpot {
+  id: number;
+  /** Metres for the highest photo, km for the farthest. */
+  value: number;
+  place: string | null;
+  country: string | null;
+  date: string;
+}
+
+export interface CountryVisit {
+  country: string;
+  code: string | null;
+  photos: number;
+  /** Visited regions, most photographed first. */
+  regions: { name: string; photos: number }[];
+  /** Every region the offline geocoder knows for the country. */
+  known: string[];
+}
+
+/** Photos in one ~20 km cell, glowing on the globe. */
+export interface GlobeGlow {
+  lat: number;
+  lon: number;
+  n: number;
+  /** When the cell was first photographed. */
+  ts: number;
+}
+
+/** A trip's path from home and back, for the globe. */
+export interface GlobeRoute {
+  id: string;
+  name: string;
+  startTs: number;
+  /** `[lat, lon, ts]`. */
+  points: [number, number, number][];
+  /** Whether the hop arriving at each point was a flight. */
+  flights: boolean[];
+}
+
+export interface TravelOverview {
+  home: TripHome | null;
+  /** Years with located photos, newest first. */
+  years: number[];
+  totals: {
+    located: number;
+    trips: number;
+    nights: number;
+    kmGround: number;
+    kmAir: number;
+    flights: number;
+    countries: number;
+    regions: number;
+    cities: number;
+  };
+  highest: TravelSpot | null;
+  farthest: TravelSpot | null;
+  longestDay: {
+    date: string;
+    km: number;
+    tripId: string;
+    tripName: string;
+    places: string[];
+    coverId: number | null;
+  } | null;
+  topPlace: { city: string; country: string | null; count: number; coverId: number } | null;
+  golden: { count: number; of: number; coverId: number | null } | null;
+  busiestDay: { date: string; count: number; place: string | null; coverId: number | null } | null;
+  visited: CountryVisit[];
+  glows: GlobeGlow[];
+  routes: GlobeRoute[];
+  /** The photos the records point at. */
+  assets: Asset[];
 }

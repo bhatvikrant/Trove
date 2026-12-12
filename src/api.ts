@@ -22,17 +22,18 @@ import type {
   Places,
   QuickLocations,
   RecentFolder,
-  Settings,
   SavedSpecialDate,
   SearchResult,
+  Settings,
   SlideshowConfig,
   SlideshowItem,
   SlideshowPreset,
   SpecialDate,
-  VisionProgress,
-  VisionQuality,
+  TravelOverview,
   TripDetail,
   TripsOverview,
+  VisionProgress,
+  VisionQuality,
 } from "./types";
 
 /** Prompt the user to choose a folder to index. Returns null if cancelled. */
@@ -210,6 +211,10 @@ export async function listTripAssets(id: string): Promise<Asset[]> {
 }
 
 /** Set home, or pass nulls to go back to guessing it from the photos. */
+export async function getTravel(year: number | null): Promise<TravelOverview> {
+  return invoke<TravelOverview>("get_travel", { year });
+}
+
 export async function setHome(lat: number | null, lon: number | null): Promise<void> {
   return invoke("set_home", { lat, lon });
 }

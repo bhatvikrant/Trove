@@ -171,6 +171,7 @@ export function Sidebar({
             <Icon name="play" size={10} className="sb-trail" />
           </button>
           {item("trips", "suitcase", "Trips")}
+          {item("travel", "globe", "Travel")}
           {item("occasions", "calendar", "Occasions")}
         </Section>
 
