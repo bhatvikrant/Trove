@@ -642,6 +642,31 @@ const handlers: Record<string, (a: Args) => unknown> = {
     drives: [{ label: "Backup", path: "/Volumes/Backup", kind: "drive" }],
   }),
   set_root: ({ path }) => {
+    // ?slowrun plays a long analysis (scan, index, then Vision over 34,138
+    // photos) so the sidebar's progress can be looked at mid-run.
+    if (new URLSearchParams(location.search).has("slowrun")) {
+      const base = { runId: 2, root: path };
+      const t0 = Date.now();
+      const total = 34_138;
+      let scanned = 0;
+      let indexed = 0;
+      let processed = 0;
+      const tick = setInterval(async () => {
+        const elapsedMs = Date.now() - t0;
+        if (scanned < total) {
+          scanned = Math.min(total, scanned + 4_500);
+          await emit("index-progress", { ...base, elapsedMs, scanned, indexed: 0, total: scanned < total ? null : total, done: false });
+        } else if (indexed < total) {
+          indexed = Math.min(total, indexed + 6_000);
+          await emit("index-progress", { ...base, elapsedMs, scanned, indexed, total, done: indexed >= total });
+        } else {
+          processed = Math.min(total, processed + 128);
+          await emit("vision-progress", { ...base, elapsedMs, processed, total, done: processed >= total });
+          if (processed >= total) clearInterval(tick);
+        }
+      }, 600);
+      return path;
+    }
     setTimeout(async () => {
       const base = { runId: 1, root: path, elapsedMs: 900 };
       await emit("index-progress", { ...base, scanned: assets.length, indexed: assets.length, total: assets.length, done: true });

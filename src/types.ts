@@ -256,6 +256,18 @@ export interface IndexProgress {
   currentPath?: string;
 }
 
+/**
+ * The step of a run in flight, as the sidebar shows it: what is happening, how
+ * far along it is, and a key that changes whenever the pace has to be measured
+ * again (a new step, run or total).
+ */
+export interface RunStep {
+  kind: "scan" | "index" | "vision";
+  done: number;
+  total: number | null;
+  key: string;
+}
+
 export interface VisionProgress {
   runId: number;
   root: string;

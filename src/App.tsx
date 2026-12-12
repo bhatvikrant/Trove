@@ -88,7 +88,9 @@ import {
   type SlideshowConfig,
   type View,
   type VisionProgress,
+  type RunStep,
 } from "./types";
+import { useRunEta } from "./runEta";
 
 /**
  * How a run in flight describes itself. Shared by the sidebar footer and the
@@ -108,6 +110,16 @@ function runLabel(progress: IndexProgress | null, vision: VisionProgress | null)
       : `Scanning… ${progress.scanned.toLocaleString()} found`;
   }
   return "Analysing…";
+}
+
+function runStep(progress: IndexProgress | null, vision: VisionProgress | null): RunStep | null {
+  if (vision) return { kind: "vision", done: vision.processed, total: vision.total, key: `v${vision.runId}:${vision.total}` };
+  if (progress && !progress.done) {
+    return progress.total
+      ? { kind: "index", done: progress.indexed, total: progress.total, key: `i${progress.runId}:${progress.total}` }
+      : { kind: "scan", done: progress.scanned, total: null, key: `s${progress.runId}` };
+  }
+  return null;
 }
 
 /** Optimistic progress shown between asking for a scan and the first event. */
@@ -1006,6 +1018,8 @@ export default function App() {
     return null;
   }, [progress, vision]);
   const label = useMemo(() => runLabel(progress, vision), [progress, vision]);
+  const step = useMemo(() => runStep(progress, vision), [progress, vision]);
+  const runLeftMs = useRunEta(running && step ? step.key : null, step?.done ?? 0, step?.total ?? null);
   const folderIndexing = useMemo(
     () => (indexRoot ? { root: indexRoot, label, pct: runPct } : null),
     [indexRoot, label, runPct]
@@ -1252,7 +1266,7 @@ export default function App() {
               onView={goTo}
               summary={summary}
               root={root}
-              run={{ running, label: running ? label : null, pct: runPct, lastAnalysis }}
+              run={{ running, step: running ? step : null, leftMs: runLeftMs, pct: runPct, lastAnalysis }}
               canRescan={!indexing}
               onCancelRun={handleCancelIndexing}
               onOnThisDay={handleOnThisDay}

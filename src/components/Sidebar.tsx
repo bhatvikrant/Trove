@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { folderName } from "../paths";
-import type { AnalysisRun, LibrarySummary, View } from "../types";
+import { formatLeft } from "../runEta";
+import type { AnalysisRun, LibrarySummary, RunStep, View } from "../types";
 import { ContextMenu } from "./ContextMenu";
 import { Icon, type IconName } from "./Icons";
 
@@ -12,7 +13,10 @@ interface Props {
   /** Indexing / analysis in flight for this folder. */
   run: {
     running: boolean;
-    label: string | null;
+    /** The step in flight, or null between asking for a run and its first event. */
+    step: RunStep | null;
+    /** Time the step has left, once its pace is known. */
+    leftMs: number | null;
     pct: number | null;
     lastAnalysis: AnalysisRun | null;
   };
@@ -32,6 +36,58 @@ function activeId(v: View): View["id"] {
   if (v.id === "place") return "map";
   if (v.id === "trip") return "trips";
   return v.id;
+}
+
+const STEP_TITLE: Record<RunStep["kind"], string> = {
+  scan: "Scanning folder",
+  index: "Reading files",
+  vision: "Analysing photos",
+};
+
+/**
+ * The run in flight: what it's doing and how far along on top, the bar, then
+ * the count and the time left. Two short lines instead of one long one, so
+ * nothing is cut off in a 220px sidebar.
+ */
+function RunProgress({ run, onCancel }: { run: Props["run"]; onCancel: () => void }) {
+  const { step, leftMs, pct } = run;
+  const title = step ? STEP_TITLE[step.kind] : "Starting";
+  const count = !step
+    ? null
+    : step.total === null
+      ? `${step.done.toLocaleString()} found`
+      : `${step.done.toLocaleString()} of ${step.total.toLocaleString()}`;
+  const left = !step || step.total === null ? null : leftMs === null ? "Estimating…" : `${formatLeft(leftMs)} left`;
+  const pctText = pct === null ? null : `${pct < 1 && pct > 0 ? "<1" : Math.floor(pct)}%`;
+  const spoken = [title, count, left && leftMs !== null ? `about ${formatLeft(leftMs)} left` : null].filter(Boolean).join(", ");
+  return (
+    <div className="sb-run">
+      <div className="sb-run-row">
+        <span className="sb-run-title">{title}</span>
+        {pctText && <span className="sb-run-pct">{pctText}</span>}
+        <button className="sb-icon-btn" onClick={onCancel} title="Stop (what's done so far is kept)" aria-label="Stop analysing">
+          <Icon name="close" size={12} />
+        </button>
+      </div>
+      <div
+        className={`sb-run-track${pct === null ? " indeterminate" : ""}`}
+        role="progressbar"
+        aria-label={title}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct === null ? undefined : Math.floor(pct)}
+        aria-valuetext={spoken}
+      >
+        <div className="sb-run-fill" style={pct === null ? undefined : { transform: `scaleX(${pct / 100})` }} />
+      </div>
+      {(count || left) && (
+        <div className="sb-run-meta" title={spoken}>
+          <span>{count}</span>
+          {left && <span className={leftMs === null ? "sb-run-wait" : undefined}>{left}</span>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** A finished duration, read as prose: `8s`, `4m 31s`, `1h 12m`. */
@@ -189,27 +245,7 @@ export function Sidebar({
       </nav>
 
       <footer className="sb-foot">
-        {run.running && (
-          <div className="sb-run" role="status">
-            <div className="sb-run-row">
-              <span className="sb-run-label">{run.label}</span>
-              <button
-                className="sb-icon-btn"
-                onClick={onCancelRun}
-                title="Stop indexing"
-                aria-label="Stop indexing"
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </div>
-            <div className={`sb-run-track${run.pct === null ? " indeterminate" : ""}`}>
-              <div
-                className="sb-run-fill"
-                style={run.pct === null ? undefined : { transform: `scaleX(${run.pct / 100})` }}
-              />
-            </div>
-          </div>
-        )}
+        {run.running && <RunProgress run={run} onCancel={onCancelRun} />}
         <div className="sb-foot-row">
           <button
             className="sb-folder"

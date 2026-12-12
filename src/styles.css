@@ -458,7 +458,7 @@ html:not(.tauri) .sb {
   padding: 0 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 .sb-run-row {
   display: flex;
@@ -470,21 +470,46 @@ html:not(.tauri) .sb {
   height: 20px;
   flex-basis: 20px;
 }
-/* Grow the 20px stop button to a 32px target without moving its neighbours. */
+/* Grow the 20px stop button to a 40px target without moving its neighbours;
+   what it overlaps (the percentage, the bar) isn't clickable. */
 .sb-run-row .sb-icon-btn::before {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -10px;
 }
-.sb-run-label {
+.sb-run-title {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.sb-run-pct {
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  margin-right: 2px;
+}
+/* Count on the left, time left on the right. If a long estimate and a long
+   count ever meet, the estimate wraps under the count rather than being cut. */
+.sb-run-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.sb-run-meta > span {
+  white-space: nowrap;
+}
+.sb-run-wait {
+  color: var(--text-faint);
 }
 .sb-run-track {
   height: 3px;
