@@ -90,6 +90,13 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         "ALTER TABLE assets ADD COLUMN content_hash TEXT",
         // How long the last completed analysis of this folder took, and when it
         // finished — so the app can still report it after a restart.
+        // Travel: GPS altitude (m), the capture time as a real UTC instant and
+        // the offset used to get it (minutes; recorded, else guessed from
+        // longitude), and the state/province from the offline geocoder.
+        "ALTER TABLE assets ADD COLUMN alt REAL",
+        "ALTER TABLE assets ADD COLUMN utc_ts INTEGER",
+        "ALTER TABLE assets ADD COLUMN tz_min INTEGER",
+        "ALTER TABLE assets ADD COLUMN place_region TEXT",
         "ALTER TABLE recents ADD COLUMN analysis_ms INTEGER",
         "ALTER TABLE recents ADD COLUMN analyzed_at INTEGER",
     ] {

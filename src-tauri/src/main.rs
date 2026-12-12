@@ -11,6 +11,7 @@ mod query;
 mod embed;
 mod sidecar;
 mod thumbs;
+mod trips;
 mod vision;
 
 use chrono::{Duration, Local, NaiveDate, TimeZone};
@@ -2207,6 +2208,154 @@ fn reveal_in_finder(path: String) -> Result<(), String> {
     Ok(())
 }
 
+// ---- Trips ---------------------------------------------------------------
+
+/// Every located photo and video, in real time order, for `trips`.
+fn trip_points(conn: &Connection) -> Result<Vec<trips::Point>, String> {
+    let sql = "SELECT id, COALESCE(utc_ts, capture_ts), tz_min, lat, lon, alt,
+                      place_city, place_region, place_country, favorite, kind, path
+               FROM assets
+               WHERE lat IS NOT NULL AND lon IS NOT NULL AND kind IN ('image','video')
+               ORDER BY 2, id";
+    run_query(conn, sql, &[], |r| {
+        let lon: f64 = r.get(4)?;
+        Ok(trips::Point {
+            id: r.get(0)?,
+            ts: r.get(1)?,
+            tz_min: r
+                .get::<_, Option<i32>>(2)?
+                .unwrap_or_else(|| metadata::offset_from_lon(lon)),
+            lat: r.get(3)?,
+            lon,
+            alt: r.get(5)?,
+            city: r.get(6)?,
+            region: r.get(7)?,
+            country: r.get(8)?,
+            favorite: r.get::<_, i64>(9)? != 0,
+            image: r.get::<_, String>(10)? == "image",
+            path: r.get(11)?,
+        })
+    })
+}
+
+/// The home the user chose (kept in `meta`, so it holds across folders), else
+/// one guessed from this folder's photos.
+fn trip_home(conn: &Connection, points: &[trips::Point]) -> Option<trips::Home> {
+    let chosen = conn
+        .query_row("SELECT v FROM meta WHERE k='home'", [], |r| r.get::<_, String>(0))
+        .ok()
+        .and_then(|v| {
+            let (a, b) = v.split_once(',')?;
+            Some((a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?))
+        });
+    match chosen {
+        Some((lat, lon)) => {
+            let p = places::locate(lat, lon);
+            Some(trips::Home { lat, lon, name: p.city, country: p.country, chosen: true })
+        }
+        None => trips::guess_home(points),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TripsOverview {
+    home: Option<trips::Home>,
+    totals: trips::Totals,
+    /// Located photos in the folder; 0 means trips can't be found at all.
+    located: usize,
+    trips: Vec<trips::Trip>,
+}
+
+fn compute_trips(conn: &Connection) -> Result<(Vec<trips::Point>, Option<trips::Home>, Vec<trips::Trip>), String> {
+    let points = trip_points(conn)?;
+    let home = trip_home(conn, &points);
+    let found = match &home {
+        Some(h) => trips::find_trips(&points, h),
+        None => Vec::new(),
+    };
+    Ok((points, home, found))
+}
+
+/// Trips in the open folder, newest first, with totals.
+#[tauri::command]
+async fn get_trips(state: State<'_, AppState>) -> Result<TripsOverview, String> {
+    let conn = state.db.lock().unwrap();
+    let (points, home, mut found) = compute_trips(&conn)?;
+    let totals = trips::totals(&points, &found);
+    found.reverse();
+    Ok(TripsOverview { home, totals, located: points.len(), trips: found })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TripDetail {
+    #[serde(flatten)]
+    trip: trips::Trip,
+    days: Vec<trips::TripDay>,
+    route: Vec<trips::RoutePoint>,
+}
+
+/// One trip with its day-by-day log and route.
+#[tauri::command]
+async fn get_trip(id: String, state: State<'_, AppState>) -> Result<Option<TripDetail>, String> {
+    let conn = state.db.lock().unwrap();
+    let (_, _, found) = compute_trips(&conn)?;
+    Ok(found.into_iter().find(|t| t.id == id).map(|mut t| TripDetail {
+        days: std::mem::take(&mut t.days),
+        route: std::mem::take(&mut t.route),
+        trip: t,
+    }))
+}
+
+/// A trip's photos and videos: the located ones that make it up, plus
+/// camera shots without a location taken while it was on.
+#[tauri::command]
+async fn list_trip_assets(id: String, state: State<'_, AppState>) -> Result<Vec<Asset>, String> {
+    let conn = state.db.lock().unwrap();
+    let (_, _, found) = compute_trips(&conn)?;
+    let Some(t) = found.into_iter().find(|t| t.id == id) else {
+        return Ok(Vec::new());
+    };
+    conn.execute_batch("CREATE TEMP TABLE IF NOT EXISTS trip_ids(id INTEGER PRIMARY KEY); DELETE FROM trip_ids;")
+        .map_err(e2s)?;
+    {
+        let mut ins = conn.prepare("INSERT OR IGNORE INTO trip_ids(id) VALUES (?1)").map_err(e2s)?;
+        for id in &t.ids {
+            ins.execute([id]).map_err(e2s)?;
+        }
+    }
+    let sql = format!(
+        "SELECT {ASSET_COLS} FROM assets
+         WHERE id IN (SELECT id FROM trip_ids)
+            OR (lat IS NULL AND camera IS NOT NULL AND kind IN ('image','video')
+                AND COALESCE(utc_ts, capture_ts) BETWEEN ? AND ?)
+         ORDER BY COALESCE(utc_ts, capture_ts) ASC, name COLLATE NOCASE ASC"
+    );
+    let binds: Vec<Bind> = vec![Box::new(t.start_ts - 3600), Box::new(t.end_ts + 3600)];
+    run_asset_query(&conn, &sql, &binds)
+}
+
+/// Set where home is (both given), or go back to guessing it (neither).
+#[tauri::command]
+async fn set_home(lat: Option<f64>, lon: Option<f64>, state: State<'_, AppState>) -> Result<(), String> {
+    let conn = state.db.lock().unwrap();
+    match (lat, lon) {
+        (Some(la), Some(lo)) if la.abs() <= 90.0 && lo.abs() <= 180.0 => {
+            conn.execute(
+                "INSERT INTO meta(k,v) VALUES('home',?1) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                [format!("{la:.5},{lo:.5}")],
+            )
+            .map_err(db_err)?;
+        }
+        (None, None) => {
+            conn.execute("DELETE FROM meta WHERE k='home'", []).map_err(db_err)?;
+        }
+        _ => return Err("Home needs both a latitude and a longitude.".into()),
+    }
+    Ok(())
+}
+
 fn e2s<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
@@ -2419,6 +2568,10 @@ fn main() {
             list_special_dates,
             add_special_date,
             delete_special_date,
+            get_trips,
+            get_trip,
+            list_trip_assets,
+            set_home,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

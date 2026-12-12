@@ -44,6 +44,11 @@ pub struct ImageExif {
     pub height: Option<u32>,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
+    /// GPS altitude in metres above sea level (negative below it).
+    pub alt: Option<f64>,
+    /// The UTC offset the camera recorded with the capture time
+    /// (`OffsetTimeOriginal`), in minutes. iPhones have written it since iOS 13.
+    pub tz_min: Option<i32>,
 }
 
 /// Read capture time, camera make/model and pixel dimensions from an image's
@@ -91,7 +96,78 @@ pub fn extract_exif(path: &Path) -> ImageExif {
 
     out.lat = gps_decimal(&exif, exif::Tag::GPSLatitude, exif::Tag::GPSLatitudeRef);
     out.lon = gps_decimal(&exif, exif::Tag::GPSLongitude, exif::Tag::GPSLongitudeRef);
+    // A 0,0 fix is a placeholder some apps write, not a photo off West Africa.
+    if let (Some(la), Some(lo)) = (out.lat, out.lon) {
+        if la.abs() > 90.0 || (la == 0.0 && lo == 0.0) {
+            out.lat = None;
+            out.lon = None;
+        }
+    }
+    if out.lat.is_some() {
+        out.alt = gps_altitude(&exif);
+    }
+    for tag in [
+        exif::Tag::OffsetTimeOriginal,
+        exif::Tag::OffsetTimeDigitized,
+        exif::Tag::OffsetTime,
+    ] {
+        if let Some(m) = str_field(&exif, tag).and_then(|s| parse_offset(&s)) {
+            out.tz_min = Some(m);
+            break;
+        }
+    }
     out
+}
+
+/// GPS altitude in metres: `GPSAltitude` with `GPSAltitudeRef` (1 = below sea
+/// level). Values outside what a camera can plausibly report are dropped.
+fn gps_altitude(exif: &exif::Exif) -> Option<f64> {
+    let field = exif.get_field(exif::Tag::GPSAltitude, exif::In::PRIMARY)?;
+    let mut alt = match &field.value {
+        exif::Value::Rational(v) => v.first()?.to_f64(),
+        _ => return None,
+    };
+    if let Some(rf) = exif.get_field(exif::Tag::GPSAltitudeRef, exif::In::PRIMARY) {
+        if let exif::Value::Byte(b) = &rf.value {
+            if b.first() == Some(&1) {
+                alt = -alt;
+            }
+        }
+    }
+    (alt.is_finite() && (-500.0..=20_000.0).contains(&alt)).then_some(alt)
+}
+
+/// Parse an EXIF offset string like `+05:30` or `-08:00` into minutes.
+pub fn parse_offset(s: &str) -> Option<i32> {
+    let s = s.trim();
+    let sign = match s.as_bytes().first()? {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    let (h, m) = s[1..].split_once(':')?;
+    let (h, m): (i32, i32) = (h.parse().ok()?, m.parse().ok()?);
+    if h > 14 || m >= 60 {
+        return None;
+    }
+    Some(sign * (h * 60 + m))
+}
+
+/// A rough UTC offset for a longitude, in minutes, rounded to the half hour.
+/// Used to place a photo in real time when the camera recorded no offset; off
+/// by an hour or so near zone borders, which is fine for splitting trips.
+pub fn offset_from_lon(lon: f64) -> i32 {
+    ((lon / 7.5).round() as i32) * 30
+}
+
+/// The capture time as a real UTC instant. EXIF stores wall-clock time, which
+/// `parse_exif_dt` reads as if it were this Mac's zone; undo that and apply the
+/// zone the photo was taken in (recorded, else guessed from longitude).
+/// Returns the instant and the offset used.
+pub fn utc_instant(local_ts: i64, tz_min: Option<i32>, lon: Option<f64>) -> Option<(i64, i32)> {
+    let off = tz_min.or_else(|| lon.map(offset_from_lon))?;
+    let mac_off = Local.timestamp_opt(local_ts, 0).single()?.offset().local_minus_utc() as i64;
+    Some((local_ts + mac_off - off as i64 * 60, off))
 }
 
 /// Convert an EXIF GPS coordinate (deg/min/sec rational + N/S/E/W ref) to a
@@ -232,4 +308,185 @@ fn find_atom(f: &mut File, start: u64, end: u64, target: &[u8; 4]) -> Option<(u6
         off += size;
     }
     None
+}
+
+/// Where a video was recorded, from its QuickTime metadata: the
+/// `com.apple.quicktime.location.ISO6709` key iPhones write under `moov/meta`,
+/// else the older `moov/udta/©xyz` atom. Returns (lat, lon, altitude).
+pub fn mp4_location(path: &Path) -> Option<(f64, f64, Option<f64>)> {
+    let mut f = File::open(path).ok()?;
+    let flen = f.metadata().ok()?.len();
+    let (moov_start, moov_end) = find_atom(&mut f, 0, flen, b"moov")?;
+
+    if let Some((ms, me)) = find_atom(&mut f, moov_start, moov_end, b"meta") {
+        // Metadata is small; anything bigger is not what we're after.
+        if me - ms <= 1 << 20 {
+            let mut buf = vec![0u8; (me - ms) as usize];
+            f.seek(SeekFrom::Start(ms)).ok()?;
+            f.read_exact(&mut buf).ok()?;
+            if let Some(v) = mdta_value(&buf, "com.apple.quicktime.location.ISO6709") {
+                if let Some(loc) = parse_iso6709(&v) {
+                    return Some(loc);
+                }
+            }
+        }
+    }
+
+    let (us, ue) = find_atom(&mut f, moov_start, moov_end, b"udta")?;
+    let (xs, xe) = find_atom(&mut f, us, ue, b"\xa9xyz")?;
+    if xe - xs > 256 {
+        return None;
+    }
+    let mut buf = vec![0u8; (xe - xs) as usize];
+    f.seek(SeekFrom::Start(xs)).ok()?;
+    f.read_exact(&mut buf).ok()?;
+    // A 2-byte length and a 2-byte language code come before the string.
+    let text = String::from_utf8_lossy(buf.get(4..)?).to_string();
+    parse_iso6709(&text)
+}
+
+/// Child atoms of an in-memory atom body: (type, body).
+fn atoms(buf: &[u8]) -> Vec<([u8; 4], &[u8])> {
+    let mut out = Vec::new();
+    let mut off = 0usize;
+    while off + 8 <= buf.len() {
+        let size = u32::from_be_bytes(buf[off..off + 4].try_into().unwrap()) as usize;
+        if size < 8 || off + size > buf.len() {
+            break;
+        }
+        let typ: [u8; 4] = buf[off + 4..off + 8].try_into().unwrap();
+        out.push((typ, &buf[off + 8..off + size]));
+        off += size;
+    }
+    out
+}
+
+/// Look up one `mdta` key's string value in a QuickTime `meta` atom body.
+fn mdta_value(meta: &[u8], key: &str) -> Option<String> {
+    // QuickTime writes `meta` as a plain atom; MP4 writes it as a full box with
+    // 4 bytes of version and flags first. Try both.
+    for skip in [0usize, 4] {
+        let kids = atoms(meta.get(skip..)?);
+        let keys = kids.iter().find(|(t, _)| t == b"keys").map(|(_, b)| *b);
+        let ilst = kids.iter().find(|(t, _)| t == b"ilst").map(|(_, b)| *b);
+        let (Some(keys), Some(ilst)) = (keys, ilst) else { continue };
+        // keys: version/flags (4), count (4), then [size (4), namespace (4), name].
+        let mut index = None;
+        let mut off = 8usize;
+        let mut n = 1u32;
+        while off + 8 <= keys.len() {
+            let size = u32::from_be_bytes(keys[off..off + 4].try_into().ok()?) as usize;
+            if size < 8 || off + size > keys.len() {
+                break;
+            }
+            if &keys[off + 8..off + size] == key.as_bytes() {
+                index = Some(n);
+                break;
+            }
+            off += size;
+            n += 1;
+        }
+        let index = index?;
+        for (typ, body) in atoms(ilst) {
+            if u32::from_be_bytes(typ) != index {
+                continue;
+            }
+            for (dt, data) in atoms(body) {
+                // data: type indicator (4), locale (4), value.
+                if &dt == b"data" && data.len() > 8 {
+                    return Some(String::from_utf8_lossy(&data[8..]).to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Parse an ISO 6709 point like `+01.2834+103.8607+012.345/` (latitude,
+/// longitude, optional altitude in metres).
+pub fn parse_iso6709(s: &str) -> Option<(f64, f64, Option<f64>)> {
+    let s = s.trim().trim_end_matches('\0').trim_end_matches('/');
+    let mut parts = Vec::new();
+    let mut start = None;
+    for (i, c) in s.char_indices() {
+        if c == '+' || c == '-' {
+            if let Some(st) = start {
+                parts.push(&s[st..i]);
+            }
+            start = Some(i);
+        }
+    }
+    if let Some(st) = start {
+        let tail = &s[st..];
+        // Drop a trailing CRS suffix such as "CRSWGS_84".
+        let tail = tail.split("CRS").next().unwrap_or(tail);
+        parts.push(tail);
+    }
+    let lat: f64 = parts.first()?.parse().ok()?;
+    let lon: f64 = parts.get(1)?.parse().ok()?;
+    if !(lat.abs() <= 90.0 && lon.abs() <= 180.0) || (lat == 0.0 && lon == 0.0) {
+        return None;
+    }
+    let alt = parts.get(2).and_then(|a| a.parse::<f64>().ok()).filter(|a| a.is_finite());
+    Some((lat, lon, alt))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_iso6709_points() {
+        assert_eq!(
+            parse_iso6709("+01.2834+103.8607+012.345/"),
+            Some((1.2834, 103.8607, Some(12.345)))
+        );
+        assert_eq!(parse_iso6709("-33.8688+151.2093/"), Some((-33.8688, 151.2093, None)));
+        assert_eq!(parse_iso6709("+00.0000+000.0000/"), None);
+        assert_eq!(parse_iso6709("garbage"), None);
+    }
+
+    #[test]
+    fn parses_exif_offsets() {
+        assert_eq!(parse_offset("+05:30"), Some(330));
+        assert_eq!(parse_offset("-08:00"), Some(-480));
+        assert_eq!(parse_offset("05:30"), None);
+    }
+
+    #[test]
+    fn guesses_offset_from_longitude() {
+        assert_eq!(offset_from_lon(77.2), 300); // Delhi: real +5:30, guess within the hour
+        assert_eq!(offset_from_lon(-122.4), -480); // San Francisco
+        assert_eq!(offset_from_lon(0.0), 0);
+    }
+
+    /// A minimal `moov/meta` with one mdta key, the way an iPhone writes it.
+    #[test]
+    fn reads_iphone_video_location() {
+        fn atom(t: &[u8; 4], body: &[u8]) -> Vec<u8> {
+            let mut v = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+            v.extend_from_slice(t);
+            v.extend_from_slice(body);
+            v
+        }
+        let key = b"com.apple.quicktime.location.ISO6709";
+        let mut keys = vec![0, 0, 0, 0, 0, 0, 0, 1];
+        keys.extend(((key.len() + 8) as u32).to_be_bytes());
+        keys.extend_from_slice(b"mdta");
+        keys.extend_from_slice(key);
+        let mut data = vec![0, 0, 0, 1, 0, 0, 0, 0];
+        data.extend_from_slice(b"+28.6139+077.2090+216.000/");
+        let item = atom(&1u32.to_be_bytes(), &atom(b"data", &data));
+        let mut meta = atom(b"hdlr", &[0; 24]);
+        meta.extend(atom(b"keys", &keys));
+        meta.extend(atom(b"ilst", &item));
+        let file = [atom(b"ftyp", b"qt  "), atom(b"moov", &atom(b"meta", &meta))].concat();
+
+        let dir = std::env::temp_dir().join(format!("trove_mov_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.mov");
+        std::fs::write(&p, file).unwrap();
+        assert_eq!(mp4_location(&p), Some((28.6139, 77.2090, Some(216.0))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

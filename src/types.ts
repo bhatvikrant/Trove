@@ -117,12 +117,15 @@ export type View =
   | { id: "audio" }
   | { id: "pdfs" }
   | { id: "occasions" }
+  | { id: "trips" }
   | { id: "duplicates" }
   | { id: "deleted" }
   /** Drill-ins: one person, one pet kind, one place. */
   | { id: "person"; clusterId: number; name: string | null }
   | { id: "pets"; key: string; label: string }
-  | { id: "place"; country: string; city?: string };
+  | { id: "place"; country: string; city?: string }
+  /** One trip: its map, day-by-day log and photos. */
+  | { id: "trip"; tripId: string; name: string };
 
 /** Counts behind the sidebar. */
 export interface LibrarySummary {
@@ -376,4 +379,87 @@ export interface SavedSpecialDate {
   day: number;
   label: string | null;
   count: number;
+}
+
+/** Where home is: chosen by the user, or guessed from the photos. */
+export interface TripHome {
+  lat: number;
+  lon: number;
+  name: string | null;
+  country: string | null;
+  chosen: boolean;
+}
+
+/** A run of photos taken away from home (see trips.rs for the rules). */
+export interface Trip {
+  id: string;
+  name: string;
+  startTs: number;
+  endTs: number;
+  tzMin: number;
+  /** Local dates where the photos were taken, `YYYY-MM-DD`. */
+  startDate: string;
+  endDate: string;
+  nights: number;
+  count: number;
+  coverId: number;
+  coverPath: string;
+  coverKind: Kind;
+  kmGround: number;
+  kmAir: number;
+  flights: number;
+  countries: string[];
+  regions: string[];
+  cities: string[];
+  highestM: number | null;
+  highestId: number | null;
+}
+
+export interface TripTotals {
+  trips: number;
+  nights: number;
+  kmGround: number;
+  kmAir: number;
+  flights: number;
+  countries: number;
+  regions: number;
+}
+
+export interface TripsOverview {
+  home: TripHome | null;
+  totals: TripTotals;
+  /** Located photos and videos in the folder. */
+  located: number;
+  /** Newest first. */
+  trips: Trip[];
+}
+
+export interface TripDay {
+  date: string;
+  count: number;
+  km: number;
+  places: string[];
+  coverId: number | null;
+  coverPath: string | null;
+  coverKind: Kind | null;
+  highestM: number | null;
+  startTs: number;
+  endTs: number;
+}
+
+export interface RoutePoint {
+  lat: number;
+  lon: number;
+  ts: number;
+  /** Index into the trip's days. */
+  day: number;
+  /** The hop that arrives here was a flight. */
+  flight: boolean;
+  /** Nearest town. */
+  place: string | null;
+}
+
+export interface TripDetail extends Trip {
+  days: TripDay[];
+  route: RoutePoint[];
 }

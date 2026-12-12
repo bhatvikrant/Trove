@@ -52,9 +52,15 @@ function toVB(svg: SVGSVGElement | null, cx: number, cy: number) {
 export function PlacesMap({
   places,
   onFocusPlace,
+  onPickPoint,
+  marker,
 }: {
   places: Places | null;
   onFocusPlace: (p: { country: string; city: string }) => void;
+  /** Makes a click on open map pick that spot (the home picker). */
+  onPickPoint?: (lat: number, lon: number) => void;
+  /** An extra marker to draw, e.g. the current home. */
+  marker?: { lat: number; lon: number; label: string } | null;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -203,6 +209,17 @@ export function PlacesMap({
   const endPan = () => {
     pan.current = null;
   };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const wasPanning = pan.current !== null;
+    endPan();
+    if (!onPickPoint || !wasPanning || moved.current) return;
+    if ((e.target as Element).closest(".map-pin")) return;
+    const p = toVB(svgRef.current, e.clientX, e.clientY);
+    if (!p) return;
+    const lon = (p.x - view.tx) / view.s - 180;
+    const lat = 90 - (p.y - view.ty) / view.s;
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) onPickPoint(lat, lon);
+  };
 
   const showHover = (pin: Pin, e: React.MouseEvent) => {
     const rect = stageRef.current?.getBoundingClientRect();
@@ -222,7 +239,7 @@ export function PlacesMap({
   return (
     <div className="places-map">
       {/* The located / unlocated counts live in the toolbar's subtitle. */}
-      {pins.length === 0 ? (
+      {pins.length === 0 && !onPickPoint ? (
         <div className="empty" style={{ flex: 1 }}>
           <Icon name="globe" size={40} className="empty-icon" />
           <h2>No locations</h2>
@@ -230,11 +247,11 @@ export function PlacesMap({
         </div>
       ) : (
         <div
-          className="places-map-stage"
+          className={`places-map-stage${onPickPoint ? " picking" : ""}`}
           ref={stageRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
-          onPointerUp={endPan}
+          onPointerUp={onPointerUp}
           onPointerLeave={() => {
             endPan();
             setHover(null);
@@ -284,6 +301,16 @@ export function PlacesMap({
                     </g>
                   );
                 })}
+                {marker && (
+                  <g
+                    className="map-home"
+                    transform={`translate(${view.tx + view.s * (marker.lon + 180)} ${view.ty + view.s * (90 - marker.lat)})`}
+                  >
+                    <circle r="9" className="map-home-ring" />
+                    <circle r="4.5" className="map-home-dot" />
+                    <title>{marker.label}</title>
+                  </g>
+                )}
               </g>
             </svg>
           )}

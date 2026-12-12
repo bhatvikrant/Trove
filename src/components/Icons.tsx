@@ -51,7 +51,10 @@ export type IconName =
   | "recover"
   | "clock"
   | "home"
-  | "pin";
+  | "pin"
+  | "suitcase"
+  | "plane"
+  | "mountain";
 
 const PATHS: Record<IconName, JSX.Element> = {
   library: (
@@ -265,6 +268,16 @@ const PATHS: Record<IconName, JSX.Element> = {
       <circle cx="12" cy="10" r="2.3" />
     </>
   ),
+  suitcase: (
+    <>
+      <rect x="4" y="7.5" width="16" height="12" rx="2.5" />
+      <path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M9 11v5M15 11v5" />
+    </>
+  ),
+  plane: (
+    <path d="M10.5 4.8a1.5 1.5 0 0 1 3 0V10l6.5 4v1.8l-6.5-2v4.4l2 1.5V21L12 20l-3.5 1v-1.3l2-1.5v-4.4l-6.5 2V14l6.5-4Z" />
+  ),
+  mountain: <path d="M3.5 19 10 8.5l3.3 5.2L15.5 11l5 8Z" />,
 };
 
 export function Icon({

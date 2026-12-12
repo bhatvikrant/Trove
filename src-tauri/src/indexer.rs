@@ -125,9 +125,13 @@ struct Extracted {
     height: Option<u32>,
     lat: Option<f64>,
     lon: Option<f64>,
+    alt: Option<f64>,
     city: Option<String>,
+    region: Option<String>,
     country: Option<String>,
     ts: i64,
+    utc_ts: Option<i64>,
+    tz_min: Option<i32>,
     year: i32,
     month: u32,
     day: u32,
@@ -419,7 +423,8 @@ fn run(
 
     // Bump when the extracted columns change so existing rows get re-extracted
     // once (the mtime fast-path is skipped for that run).
-    const INDEX_VER: i64 = 3;
+    // 4: altitude, UTC instant + offset, video location, state/province.
+    const INDEX_VER: i64 = 4;
     let stored_ver: i64 = conn
         .query_row("SELECT v FROM meta WHERE k='index_ver'", [], |r| {
             r.get::<_, String>(0)
@@ -473,6 +478,8 @@ fn run(
             let mut height = None;
             let mut lat: Option<f64> = None;
             let mut lon: Option<f64> = None;
+            let mut alt: Option<f64> = None;
+            let mut utc: Option<(i64, i32)> = None;
             let ts = match f.kind {
                 "image" => {
                     let ex = metadata::extract_exif(&f.path);
@@ -481,15 +488,37 @@ fn run(
                     height = ex.height;
                     lat = ex.lat;
                     lon = ex.lon;
-                    ex.datetime.unwrap_or(f.mtime)
+                    alt = ex.alt;
+                    match ex.datetime {
+                        Some(t) => {
+                            utc = metadata::utc_instant(t, ex.tz_min, ex.lon);
+                            t
+                        }
+                        None => f.mtime,
+                    }
                 }
-                "video" => metadata::mp4_creation(&f.path).unwrap_or(f.mtime),
+                "video" => {
+                    if let Some((la, lo, al)) = metadata::mp4_location(&f.path) {
+                        lat = Some(la);
+                        lon = Some(lo);
+                        alt = al;
+                    }
+                    match metadata::mp4_creation(&f.path) {
+                        // `mvhd` is already UTC; only the zone needs guessing.
+                        Some(t) => {
+                            utc = lon.map(|lo| (t, metadata::offset_from_lon(lo)));
+                            t
+                        }
+                        None => f.mtime,
+                    }
+                }
                 _ => f.mtime,
             };
-            let (city, country) = match (lat, lon) {
-                (Some(la), Some(lo)) => crate::places::geocode(la, lo),
-                _ => (None, None),
+            let place = match (lat, lon) {
+                (Some(la), Some(lo)) => crate::places::locate(la, lo),
+                _ => crate::places::Place { city: None, region: None, country: None },
             };
+            let (city, region, country) = (place.city, place.region, place.country);
             let (year, month, day) = metadata::ymd(ts, f.mtime);
             pending.push(Pending::Upsert(Extracted {
                 idx: i + n,
@@ -499,9 +528,13 @@ fn run(
                 height,
                 lat,
                 lon,
+                alt,
                 city,
+                region,
                 country,
                 ts,
+                utc_ts: utc.map(|u| u.0),
+                tz_min: utc.map(|u| u.1),
                 year,
                 month,
                 day,
@@ -520,8 +553,10 @@ fn run(
                 let mut ins = tx.prepare(
                     r#"INSERT INTO assets
                         (path, name, ext, kind, size, mtime, capture_ts, year, month, day,
-                         camera, width, height, lat, lon, place_city, place_country, seen, saved_ts)
-                       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+                         camera, width, height, lat, lon, place_city, place_country, seen, saved_ts,
+                         alt, utc_ts, tz_min, place_region)
+                       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,
+                               ?20,?21,?22,?23)
                        ON CONFLICT(path) DO UPDATE SET
                         name=excluded.name, ext=excluded.ext, kind=excluded.kind,
                         size=excluded.size, mtime=excluded.mtime, capture_ts=excluded.capture_ts,
@@ -529,7 +564,14 @@ fn run(
                         camera=excluded.camera, width=excluded.width, height=excluded.height,
                         lat=excluded.lat, lon=excluded.lon,
                         place_city=excluded.place_city, place_country=excluded.place_country,
-                        vision_done=0, content_hash=NULL,
+                        alt=excluded.alt, utc_ts=excluded.utc_ts, tz_min=excluded.tz_min,
+                        place_region=excluded.place_region,
+                        -- Analysis depends on the pixels, not on what was read from
+                        -- the header: keep it when only INDEX_VER forced a re-read.
+                        vision_done=CASE WHEN assets.mtime=excluded.mtime AND assets.size=excluded.size
+                                         THEN assets.vision_done ELSE 0 END,
+                        content_hash=CASE WHEN assets.mtime=excluded.mtime AND assets.size=excluded.size
+                                          THEN assets.content_hash ELSE NULL END,
                         seen=excluded.seen, saved_ts=excluded.saved_ts"#,
                 )?;
                 let mut touch =
@@ -562,6 +604,10 @@ fn run(
                                 e.country,
                                 my_gen as i64,
                                 f.saved,
+                                e.alt,
+                                e.utc_ts,
+                                e.tz_min,
+                                e.region,
                             ])?;
                         }
                     }

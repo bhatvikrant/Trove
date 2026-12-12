@@ -3,10 +3,21 @@ use std::sync::OnceLock;
 
 static GEO: OnceLock<ReverseGeocoder> = OnceLock::new();
 
-/// Nearest (city, country) for a coordinate, using a bundled offline dataset.
-pub fn geocode(lat: f64, lon: f64) -> (Option<String>, Option<String>) {
+/// A coordinate's nearest named place, offline.
+pub struct Place {
+    pub city: Option<String>,
+    /// The first-level division the nearest town sits in: a state, province or
+    /// region ("Maharashtra", "California"). Taken from that town, so a photo a
+    /// few km over a border can land on the wrong side.
+    pub region: Option<String>,
+    pub country: Option<String>,
+}
+
+/// Nearest named place for a coordinate, using a bundled offline dataset.
+pub fn locate(lat: f64, lon: f64) -> Place {
     let geo = GEO.get_or_init(ReverseGeocoder::new);
     let result = geo.search((lat, lon));
+    let region = Some(result.record.admin1.trim().to_string()).filter(|s| !s.is_empty());
     let city = if result.record.name.is_empty() {
         None
     } else {
@@ -22,7 +33,7 @@ pub fn geocode(lat: f64, lon: f64) -> (Option<String>, Option<String>) {
                 Some(result.record.cc.clone())
             }
         });
-    (city, country)
+    Place { city, region, country }
 }
 
 /// The ISO 3166-1 alpha-2 code for a stored country name (e.g. "France" → "FR"),
@@ -42,12 +53,15 @@ pub fn alpha2_for_name(name: &str) -> Option<String> {
 mod tests {
     #[test]
     fn geocodes_known_places() {
-        let (city, country) = super::geocode(48.8566, 2.3522); // Paris
-        assert_eq!(country.as_deref(), Some("France"), "city={city:?}");
-        assert!(city.is_some());
+        let p = super::locate(48.8566, 2.3522); // Paris
+        assert_eq!(p.country.as_deref(), Some("France"), "city={:?}", p.city);
+        assert!(p.city.is_some());
 
-        let (_, country) = super::geocode(35.6895, 139.6917); // Tokyo
-        assert_eq!(country.as_deref(), Some("Japan"));
+        let p = super::locate(35.6895, 139.6917); // Tokyo
+        assert_eq!(p.country.as_deref(), Some("Japan"));
+
+        let p = super::locate(19.0760, 72.8777); // Mumbai
+        assert_eq!(p.region.as_deref(), Some("Maharashtra"));
     }
 
     #[test]

@@ -30,6 +30,7 @@ interface Props {
 function activeId(v: View): View["id"] {
   if (v.id === "person" || v.id === "pets") return "people";
   if (v.id === "place") return "map";
+  if (v.id === "trip") return "trips";
   return v.id;
 }
 
@@ -111,7 +112,7 @@ export function Sidebar({
     });
 
   const item = (
-    id: Exclude<View["id"], "person" | "pets" | "place">,
+    id: Exclude<View["id"], "person" | "pets" | "place" | "trip">,
     icon: IconName,
     label: string,
     badge?: number
@@ -169,6 +170,7 @@ export function Sidebar({
             <span className="sb-label">On This Day</span>
             <Icon name="play" size={10} className="sb-trail" />
           </button>
+          {item("trips", "suitcase", "Trips")}
           {item("occasions", "calendar", "Occasions")}
         </Section>
 

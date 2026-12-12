@@ -391,6 +391,137 @@ function planQuery(raw: string) {
   };
 }
 
+// ---- Trips: three made-up trips from Delhi, with routes and days ----
+type Stop = [number, number, string, string, number?]; // lat, lon, town, region, altitude
+const TRIP_PLANS: { name: string; start: string; country: string; days: Stop[][]; flight?: boolean }[] = [
+  {
+    name: "Leh & Nubra Valley",
+    start: "2025-06-12",
+    country: "India",
+    flight: true,
+    days: [
+      [[34.1526, 77.5771, "Leh", "Ladakh", 3500], [34.1642, 77.5848, "Leh", "Ladakh", 3524]],
+      [[34.2787, 77.6045, "Khardung La", "Ladakh", 5359], [34.5539, 77.5600, "Diskit", "Ladakh", 3144], [34.6077, 77.5551, "Hunder", "Ladakh", 3080]],
+      [[34.6930, 77.4440, "Turtuk", "Ladakh", 2900], [34.5539, 77.5600, "Diskit", "Ladakh", 3144]],
+      [[33.9180, 78.4470, "Spangmik", "Ladakh", 4250], [33.7570, 78.6640, "Pangong Tso", "Ladakh", 4225]],
+      [[34.0560, 77.6750, "Thiksey", "Ladakh", 3600], [34.1526, 77.5771, "Leh", "Ladakh", 3500]],
+    ],
+  },
+  {
+    name: "Jaipur",
+    start: "2025-10-24",
+    country: "India",
+    days: [
+      [[27.3, 76.6, "Behror", "Rajasthan"], [26.9239, 75.8267, "Jaipur", "Rajasthan"], [26.9855, 75.8513, "Amer", "Rajasthan"]],
+      [[26.9239, 75.8267, "Jaipur", "Rajasthan"], [26.9124, 75.7873, "Jaipur", "Rajasthan"]],
+    ],
+  },
+  {
+    name: "Kyoto & Osaka",
+    start: "2026-03-28",
+    country: "Japan",
+    flight: true,
+    days: [
+      [[34.6937, 135.5023, "Osaka", "Osaka"], [34.6525, 135.5063, "Osaka", "Osaka"]],
+      [[35.0116, 135.7681, "Kyoto", "Kyoto"], [34.9671, 135.7727, "Kyoto", "Kyoto"], [35.0394, 135.7292, "Kyoto", "Kyoto"]],
+      [[35.0170, 135.6713, "Arashiyama", "Kyoto"], [35.0116, 135.7681, "Kyoto", "Kyoto"]],
+      [[34.6851, 135.8048, "Nara", "Nara"], [34.6937, 135.5023, "Osaka", "Osaka"]],
+    ],
+  },
+];
+const DELHI = { lat: 28.6139, lon: 77.209 };
+let mockHome: { lat: number; lon: number } | null = null;
+const hav = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+};
+function mockTrips() {
+  const images = live().filter((a) => a.kind === "image");
+  let pick = 0;
+  return TRIP_PLANS.map((plan, ti) => {
+    const t0 = Math.floor(new Date(plan.start + "T09:00:00Z").getTime() / 1000);
+    const route: { lat: number; lon: number; ts: number; day: number; flight: boolean; place: string }[] = [];
+    let prev = DELHI;
+    let kmGround = 0;
+    let kmAir = 0;
+    let flights = 0;
+    const days = plan.days.map((stops, d) => {
+      let dayKm = 0;
+      const highest = Math.max(...stops.map((s) => s[4] ?? 0));
+      stops.forEach(([lat, lon, town], k) => {
+        const here = { lat, lon };
+        const dist = hav(prev, here);
+        const flight = dist > 700 || (!!plan.flight && d === 0 && k === 0);
+        if (flight) {
+          kmAir += dist;
+          flights++;
+        } else {
+          kmGround += dist * 1.15;
+          dayKm += dist * 1.15;
+        }
+        route.push({ lat, lon, ts: t0 + d * DAY + k * 3 * 3600, day: d, flight, place: town });
+        prev = here;
+      });
+      const cover = images[pick++ % images.length];
+      const date = new Date((t0 + d * DAY) * 1000).toISOString().slice(0, 10);
+      return {
+        date,
+        count: stops.length * 7,
+        km: Math.round(dayKm),
+        places: [...new Set(stops.map((s) => s[2]))],
+        coverId: cover.id,
+        coverPath: cover.path,
+        coverKind: "image",
+        highestM: highest || null,
+        startTs: t0 + d * DAY,
+        endTs: t0 + d * DAY + 6 * 3600,
+      };
+    });
+    const back = hav(prev, DELHI);
+    if (plan.flight) {
+      kmAir += back;
+      flights++;
+    } else kmGround += back * 1.15;
+    const all = plan.days.flat();
+    const highestM = Math.max(...all.map((s) => s[4] ?? 0)) || null;
+    return {
+      id: `t${t0}`,
+      name: plan.name,
+      startTs: t0,
+      endTs: t0 + (days.length - 1) * DAY + 6 * 3600,
+      tzMin: 330,
+      startDate: days[0].date,
+      endDate: days[days.length - 1].date,
+      nights: days.length - 1,
+      count: days.reduce((n, d) => n + d.count, 0),
+      coverId: days[Math.floor(days.length / 2)].coverId,
+      coverPath: days[Math.floor(days.length / 2)].coverPath,
+      coverKind: "image",
+      kmGround: Math.round(kmGround),
+      kmAir: Math.round(kmAir),
+      flights,
+      countries: [plan.country],
+      regions: [...new Set(all.map((s) => s[3]))],
+      cities: [...new Set(all.map((s) => s[2]))],
+      highestM,
+      highestId: highestM ? days[1].coverId : null,
+      days,
+      route,
+      _ti: ti,
+    };
+  });
+}
+const tripAssets = (id: string) => {
+  const t = mockTrips().find((x) => x.id === id);
+  if (!t) return [];
+  const imgs = live().filter((a) => a.kind === "image");
+  return t.days.flatMap((d, i) => {
+    const [y, m, dd] = d.date.split("-").map(Number);
+    return imgs.slice((i * 5) % imgs.length, ((i * 5) % imgs.length) + 5).map((a, k) => ({ ...a, id: 9000 + t._ti * 100 + i * 10 + k, year: y, month: m, day: dd }));
+  });
+};
+
 const handlers: Record<string, (a: Args) => unknown> = {
   get_recent_folders: () => recents,
   remove_recent: () => null,
@@ -502,6 +633,30 @@ const handlers: Record<string, (a: Args) => unknown> = {
     { id: 2, month: 11, day: 2, label: null, count: 0 },
   ],
   add_special_date: () => 3,
+  get_trips: () => {
+    const trips = mockTrips().reverse();
+    const home = mockHome ?? DELHI;
+    return {
+      home: { ...home, name: mockHome ? "Somewhere" : "New Delhi", country: "India", chosen: !!mockHome },
+      totals: {
+        trips: trips.length,
+        nights: trips.reduce((n, t) => n + t.nights, 0),
+        kmGround: trips.reduce((n, t) => n + t.kmGround, 0),
+        kmAir: trips.reduce((n, t) => n + t.kmAir, 0),
+        flights: trips.reduce((n, t) => n + t.flights, 0),
+        countries: 2,
+        regions: 5,
+      },
+      located: 480,
+      trips,
+    };
+  },
+  get_trip: ({ id }) => mockTrips().find((t) => t.id === id) ?? null,
+  list_trip_assets: ({ id }) => tripAssets(String(id)),
+  set_home: ({ lat, lon }) => {
+    mockHome = lat === null ? null : { lat: Number(lat), lon: Number(lon) };
+    return null;
+  },
   delete_special_date: () => null,
   list_slideshow_presets: () => [],
   count_slideshow_assets: () => 120,

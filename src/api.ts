@@ -31,6 +31,8 @@ import type {
   SpecialDate,
   VisionProgress,
   VisionQuality,
+  TripDetail,
+  TripsOverview,
 } from "./types";
 
 /** Prompt the user to choose a folder to index. Returns null if cancelled. */
@@ -190,6 +192,26 @@ export async function setFavorite(id: number, favorite: boolean): Promise<void> 
 /** Aggregated country → city counts (+ coordinates) within the filter. */
 export async function getPlaces(filter?: AssetFilter): Promise<Places> {
   return invoke("get_places", { filter: filter ?? null });
+}
+
+/** Trips away from home, newest first, with totals. */
+export async function getTrips(): Promise<TripsOverview> {
+  return invoke("get_trips");
+}
+
+/** One trip with its day-by-day log and route; null if it no longer exists. */
+export async function getTrip(id: string): Promise<TripDetail | null> {
+  return invoke("get_trip", { id });
+}
+
+/** A trip's photos and videos, oldest first. */
+export async function listTripAssets(id: string): Promise<Asset[]> {
+  return invoke("list_trip_assets", { id });
+}
+
+/** Set home, or pass nulls to go back to guessing it from the photos. */
+export async function setHome(lat: number | null, lon: number | null): Promise<void> {
+  return invoke("set_home", { lat, lon });
 }
 
 /** Assets at a place; country=null is the "no location" bucket. */

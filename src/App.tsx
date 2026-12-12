@@ -19,6 +19,9 @@ import { SettingsModal } from "./components/SettingsModal";
 import { SlideshowSetup } from "./components/SlideshowSetup";
 import { SlideshowPlayer } from "./components/SlideshowPlayer";
 import { OccasionsView } from "./components/OccasionsView";
+import { TripsView } from "./components/TripsView";
+import { TripView } from "./components/TripView";
+import { HomePicker } from "./components/HomePicker";
 import { Icon, type IconName } from "./components/Icons";
 import { folderName } from "./paths";
 import { showToast, Toaster } from "./toast";
@@ -40,6 +43,8 @@ import {
   listPlaceAssets,
   listSlideshowAssets,
   listSpecialDates,
+  getTrips,
+  setHome,
   mergePeople,
   onAnalysisDone,
   onIndexCancelled,
@@ -74,6 +79,7 @@ import {
   type PetGroup,
   type Places,
   type SavedSpecialDate,
+  type TripsOverview,
   type SearchResult,
   type SlideshowConfig,
   type SlideshowItem,
@@ -153,6 +159,8 @@ const VIEW_META: Record<View["id"], { title: string; icon: IconName; empty: stri
   audio: { title: "Audio", icon: "audio", empty: "No Audio", hint: "Audio files in this folder appear here." },
   pdfs: { title: "PDFs", icon: "pdf", empty: "No PDFs", hint: "PDF documents in this folder appear here." },
   occasions: { title: "Occasions", icon: "calendar", empty: "", hint: "" },
+  trips: { title: "Trips", icon: "suitcase", empty: "", hint: "" },
+  trip: { title: "Trip", icon: "suitcase", empty: "", hint: "" },
   duplicates: { title: "Duplicates", icon: "duplicates", empty: "", hint: "" },
   deleted: { title: "Recently Deleted", icon: "trash", empty: "", hint: "" },
   person: { title: "Person", icon: "people", empty: "No photos", hint: "No photos of this person match the current filters." },
@@ -229,6 +237,9 @@ export default function App() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [pets, setPets] = useState<PetGroup[] | null>(null);
   const [occasions, setOccasions] = useState<SavedSpecialDate[] | null>(null);
+  const [trips, setTrips] = useState<TripsOverview | null>(null);
+  const [homePicker, setHomePicker] = useState(false);
+  const [pickerPlaces, setPickerPlaces] = useState<Places | null>(null);
   const [dups, setDups] = useState<DuplicateGroup[] | null>(null);
   const [deleted, setDeleted] = useState<DeletedItem[] | null>(null);
   const [deletedSel, setDeletedSel] = useState<Set<number>>(new Set());
@@ -467,6 +478,26 @@ export default function App() {
     getPeople(filter).then(setPeople).catch((e) => console.error("get_people failed", e));
     getPets(filter).then(setPets).catch(() => setPets([]));
   }, [root, view.id, filter, dataVersion]);
+
+  // Trips span the whole folder, so the browse filters don't apply to them.
+  useEffect(() => {
+    if (!root || (view.id !== "trips" && view.id !== "trip")) return;
+    getTrips().then(setTrips).catch((e) => console.error("get_trips failed", e));
+  }, [root, view.id, dataVersion]);
+
+  useEffect(() => {
+    if (homePicker) getPlaces().then(setPickerPlaces).catch(() => setPickerPlaces(null));
+  }, [homePicker]);
+
+  const chooseHome = useCallback(async (lat: number | null, lon: number | null) => {
+    setHomePicker(false);
+    try {
+      await setHome(lat, lon);
+      setTrips(await getTrips());
+    } catch (e) {
+      await message(String(e), { title: "Couldn’t set home", kind: "error" });
+    }
+  }, []);
 
   const refreshOccasions = useCallback(() => {
     listSpecialDates().then(setOccasions).catch(() => setOccasions([]));
@@ -897,6 +928,7 @@ export default function App() {
     setPeople(null);
     setPets(null);
     setPlaces(null);
+    setTrips(null);
     setDups(null);
     setDeleted(null);
   }, []);
@@ -940,7 +972,9 @@ export default function App() {
           ? view.label
           : view.id === "place"
             ? view.city ?? view.country
-            : meta.title;
+            : view.id === "trip"
+              ? view.name
+              : meta.title;
 
   const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? "item" : "items"}`;
   const subtitle = (() => {
@@ -964,7 +998,8 @@ export default function App() {
 
   const isGrid = searching || !!scope;
   const showMoments = !searching && view.id === "library" && segment !== "all";
-  const filtersApply = view.id !== "occasions" && view.id !== "duplicates" && view.id !== "deleted";
+  const filtersApply =
+    view.id !== "occasions" && view.id !== "duplicates" && view.id !== "deleted" && view.id !== "trips" && view.id !== "trip";
   const hasFacets = activeFacetCount(filter) > 0;
 
   const toolbarActions = (() => {
@@ -998,7 +1033,9 @@ export default function App() {
       ? () => goTo({ id: "people" })
       : !searching && view.id === "place"
         ? () => goTo({ id: "map" })
-        : undefined;
+        : !searching && view.id === "trip"
+          ? () => goTo({ id: "trips" })
+          : undefined;
 
   const emptyGrid = (() => {
     if (searching) {
@@ -1114,6 +1151,25 @@ export default function App() {
             onPlay={handlePlayOccasion}
           />
         );
+      case "trips":
+        return (
+          <TripsView
+            data={trips}
+            onOpen={(t) => goTo({ id: "trip", tripId: t.id, name: t.name })}
+            onChangeHome={() => setHomePicker(true)}
+          />
+        );
+      case "trip":
+        return (
+          <TripView
+            key={view.tripId}
+            tripId={view.tripId}
+            home={trips?.home ?? null}
+            dataVersion={dataVersion}
+            onOpenAsset={(a, from, list) => openViewer(a, from, list)}
+            onMissing={() => goTo({ id: "trips" })}
+          />
+        );
       case "duplicates":
         return <DuplicatesView groups={dups} onKeep={handleKeep} onOpen={(a, from, list) => openViewer(a, from, list)} />;
       case "deleted":
@@ -1225,6 +1281,15 @@ export default function App() {
         </div>
       )}
 
+      {homePicker && (
+        <HomePicker
+          home={trips?.home ?? null}
+          places={pickerPlaces}
+          onPick={(lat, lon) => chooseHome(lat, lon)}
+          onReset={() => chooseHome(null, null)}
+          onClose={() => setHomePicker(false)}
+        />
+      )}
       {settingsOpen && (
         <SettingsModal
           onClose={() => setSettingsOpen(false)}
