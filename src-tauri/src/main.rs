@@ -6,6 +6,7 @@ mod fts;
 mod indexer;
 mod library;
 mod metadata;
+mod organize;
 mod places;
 mod query;
 mod embed;
@@ -2747,6 +2748,7 @@ fn main() {
                 .query_row("SELECT COALESCE(MAX(seen), 0) FROM assets", [], |r| r.get(0))
                 .unwrap_or(0);
 
+            app.manage(organize::OrganizeState::default());
             app.manage(AppState {
                 db: Mutex::new(conn),
                 db_path,
@@ -2835,6 +2837,15 @@ fn main() {
             get_travel,
             get_year_reel,
             save_png,
+            organize::organize_detect,
+            organize::organize_scan,
+            organize::organize_plan,
+            organize::organize_run,
+            organize::organize_cancel,
+            organize::organize_undo,
+            organize::organize_check_originals,
+            organize::organize_trash,
+            organize::organize_put_back,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
