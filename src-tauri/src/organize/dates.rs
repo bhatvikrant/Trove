@@ -38,10 +38,7 @@ pub fn believable_day(d: NaiveDate) -> bool {
 pub fn from_metadata(path: &Path, kind: &str, ext: &str) -> Option<NaiveDate> {
     match kind {
         "image" => {
-            // `extract_exif` reads the EXIF wall-clock time as if in this Mac's
-            // zone; turning it back with the same zone recovers that wall clock.
-            let ts = metadata::extract_exif(path).datetime?;
-            let dt = Local.timestamp_opt(ts, 0).single()?.naive_local();
+            let dt = exif_taken(path)?;
             believable(dt).then(|| dt.date())
         }
         "video" if matches!(ext, "mp4" | "mov" | "m4v" | "3gp" | "3g2") => {
@@ -59,6 +56,25 @@ pub fn from_metadata(path: &Path, kind: &str, ext: &str) -> Option<NaiveDate> {
         }
         _ => None,
     }
+}
+
+/// The wall-clock time a photo was taken, read straight from EXIF. Not via a
+/// timestamp: in this Mac's zone 2:30 AM on the night the clocks change is
+/// ambiguous or doesn't exist, and the photo would lose its date.
+pub fn exif_taken(path: &Path) -> Option<NaiveDateTime> {
+    let f = std::fs::File::open(path).ok()?;
+    let exif = exif::Reader::new().read_from_container(&mut std::io::BufReader::new(f)).ok()?;
+    [exif::Tag::DateTimeOriginal, exif::Tag::DateTimeDigitized, exif::Tag::DateTime]
+        .iter()
+        .find_map(|t| match &exif.get_field(*t, exif::In::PRIMARY)?.value {
+            exif::Value::Ascii(v) => parse_exif_time(v.first()?),
+            _ => None,
+        })
+}
+
+pub fn parse_exif_time(b: &[u8]) -> Option<NaiveDateTime> {
+    let s = std::str::from_utf8(b).ok()?.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+    NaiveDateTime::parse_from_str(s, "%Y:%m:%d %H:%M:%S").ok()
 }
 
 /// A date written in a file name: `IMG_20161016_…`, `PXL_20230105_…`,
@@ -163,6 +179,16 @@ mod tests {
         assert_eq!(from_name("2016-10-16x2016"), d(2016, 10, 16));
         assert_eq!(from_name("ID 201610161.png"), None);
         assert_eq!(from_name("2016-10_16.jpg"), None);
+    }
+
+    #[test]
+    fn exif_times_are_read_as_written() {
+        let at = |s: &str| parse_exif_time(s.as_bytes());
+        // The night clocks go back in Europe: a time that happens twice there.
+        assert_eq!(at("2021:10:31 02:30:00").unwrap().date(), d(2021, 10, 31).unwrap());
+        assert_eq!(at("2016:10:16 23:40:00\0").unwrap().date(), d(2016, 10, 16).unwrap());
+        assert_eq!(at("    :  :     :  :  "), None);
+        assert_eq!(at("0000:00:00 00:00:00"), None);
     }
 
     #[test]

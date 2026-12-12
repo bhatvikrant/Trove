@@ -59,8 +59,9 @@ pub fn same_bytes(a: &Path, b: &Path, uncached_b: bool) -> io::Result<bool> {
     if uncached_b {
         no_cache(&fb);
     }
-    let mut ba = vec![0u8; 1 << 20];
-    let mut bb = vec![0u8; 1 << 20];
+    let len = (fa.metadata()?.len() as usize).clamp(1, 1 << 20);
+    let mut ba = vec![0u8; len];
+    let mut bb = vec![0u8; len];
     loop {
         let na = read_full(&mut fa, &mut ba)?;
         let nb = read_full(&mut fb, &mut bb)?;
@@ -83,7 +84,19 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
         let f = CString::new(from.as_os_str().as_bytes())?;
         let t = CString::new(to.as_os_str().as_bytes())?;
         let r = unsafe { libc::renamex_np(f.as_ptr(), t.as_ptr(), libc::RENAME_EXCL) };
-        if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+        if r == 0 {
+            return Ok(());
+        }
+        let e = io::Error::last_os_error();
+        // exFAT and FAT can't do an exclusive rename. Check, then rename: the
+        // organize lock keeps other Troves out of the gap between the two.
+        if matches!(e.raw_os_error(), Some(libc::ENOTSUP) | Some(libc::EINVAL)) {
+            if to.symlink_metadata().is_ok() {
+                return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+            }
+            return std::fs::rename(from, to);
+        }
+        Err(e)
     }
     #[cfg(not(target_os = "macos"))]
     {

@@ -66,6 +66,9 @@ pub struct RunResult {
     pub placed: Vec<Option<PathBuf>>,
 }
 
+/// How often progress goes to the UI. Tests hear about every file.
+const EMIT_EVERY: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 150 });
+
 pub fn trove_dir(dest: &Path) -> PathBuf {
     dest.join(".trove")
 }
@@ -100,7 +103,13 @@ impl Lock {
                     let mut lines = held.lines();
                     let pid: i32 = lines.next().and_then(|p| p.parse().ok()).unwrap_or(0);
                     let their_host = lines.next().unwrap_or("");
-                    let alive = pid > 0 && unsafe { libc::kill(pid, 0) } == 0;
+                    // kill(pid, 0) checks a process exists. EPERM means it does
+                    // but isn't ours to signal. Our own pid is a lock this
+                    // process left behind: one Trove runs one organize at a time.
+                    let alive = pid > 0
+                        && pid != std::process::id() as i32
+                        && (unsafe { libc::kill(pid, 0) } == 0
+                            || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM));
                     if their_host != host || alive {
                         let who = if their_host == host { "this Mac".to_string() } else { format!("“{their_host}”") };
                         return Err(format!("Trove on {who} is organizing into this folder right now."));
@@ -137,11 +146,76 @@ impl Log {
     fn line(&mut self, l: &LogLine) -> io::Result<()> {
         let mut s = serde_json::to_string(l).map_err(io::Error::other)?;
         s.push('\n');
-        self.0.write_all(s.as_bytes())?;
-        // Each step is on disk before the next one starts: a crash leaves a
-        // log that undo can trust.
-        self.0.sync_data()
+        // Into the OS straight away, so a crash of Trove loses nothing; onto
+        // the disk with each batch of copies (see `Batch`).
+        self.0.write_all(s.as_bytes())
     }
+}
+
+/// Copies waiting to be made durable. Syncing each file as it's written
+/// costs about 5 ms a file (two fsyncs, 10 ms), most of a small photo's copy
+/// time. So copies are synced in batches: every few seconds, the OS is told
+/// to write everything, each file in the batch is fsynced (quick once the
+/// writes are under way), and the drive is asked to empty its own cache.
+/// Only then are originals of a move across disks deleted.
+struct Batch {
+    /// File index, the copy, and the original to delete (moves across disks).
+    files: Vec<(usize, PathBuf, Option<PathBuf>)>,
+    since: Instant,
+}
+
+impl Batch {
+    fn new() -> Batch {
+        Batch { files: Vec::new(), since: Instant::now() }
+    }
+
+    fn due(&self) -> bool {
+        self.files.len() >= 500 || (!self.files.is_empty() && self.since.elapsed() > Duration::from_secs(3))
+    }
+
+    /// Make the batch durable, then delete the originals it was holding.
+    /// Returns the copies that couldn't be saved (a disk that filled or went
+    /// away while the OS was still writing): those are removed and count as
+    /// not copied, and their originals stay.
+    fn settle(&mut self, log: &mut Log, failures: &mut Vec<Failure>, srcs: &[PathBuf]) -> Vec<(usize, io::Error)> {
+        unsafe { libc::sync() };
+        let mut ok = Vec::with_capacity(self.files.len());
+        let mut bad = Vec::new();
+        for (i, dst, src) in self.files.drain(..) {
+            match File::open(&dst).and_then(|f| f.sync_all()) {
+                Ok(()) => ok.push(src),
+                Err(e) => {
+                    let _ = fs::remove_file(&dst);
+                    failures.push(Failure {
+                        path: srcs[i].clone(),
+                        error: format!("The copy couldn't be saved to the disk, so it was removed and the original stays: {e}"),
+                    });
+                    bad.push((i, e));
+                }
+            }
+        }
+        let _ = log.0.sync_data();
+        full_fsync(&log.0);
+        for src in ok.into_iter().flatten() {
+            if let Err(e) = fs::remove_file(&src) {
+                failures.push(Failure { path: src, error: format!("Copied, but the original couldn't be removed: {e}") });
+            }
+        }
+        self.since = Instant::now();
+        bad
+    }
+}
+
+/// Ask the drive itself to write out its cache. fsync alone stops at the
+/// drive, which may still lose its cache in a power cut.
+fn full_fsync(f: &File) {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        use std::os::fd::AsRawFd;
+        libc::fcntl(f.as_raw_fd(), libc::F_FULLFSYNC);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = f.sync_all();
 }
 
 /// Make `dir` and any missing parents, logging each one made.
@@ -199,6 +273,8 @@ fn copy_checked(
     to: &Path,
     dest: &Path,
     cancel: &AtomicBool,
+    durable: bool,
+    buf: &mut Vec<u8>,
     on_bytes: &mut dyn FnMut(u64),
 ) -> Result<Step, Fail> {
     let parent = to.parent().unwrap_or(dest);
@@ -211,12 +287,14 @@ fn copy_checked(
         let _ = fs::remove_file(&part);
         f
     };
-    let mut buf = vec![0u8; 4 << 20];
+    if buf.len() < 4 << 20 {
+        buf.resize(4 << 20, 0);
+    }
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(clean(Fail::Cancelled));
         }
-        let n = match input.read(&mut buf) {
+        let n = match input.read(buf) {
             Ok(0) => break,
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -235,7 +313,9 @@ fn copy_checked(
         times = times.set_created(c);
     }
     let _ = out.set_times(times);
-    out.sync_all().map_err(|e| clean(target_err(e, dest)))?;
+    if durable {
+        out.sync_all().map_err(|e| clean(target_err(e, dest)))?;
+    }
     drop(out);
 
     match fsx::same_bytes(src, &part, true) {
@@ -291,7 +371,7 @@ pub fn execute(
         .map(|(f, _)| f.size)
         .sum();
     if let Some(free) = fsx::free_space(dest) {
-        let spare = 512 * 1024 * 1024;
+        let spare = (512u64 << 20).min(free / 10);
         if need > 0 && need + spare > free {
             return Err(format!(
                 "Not enough space: this needs {} and {} is free on the destination.",
@@ -347,6 +427,9 @@ pub fn execute(
     progress(&p);
 
     let mut last_emit = Instant::now();
+    let mut batch = Batch::new();
+    let src_paths: Vec<PathBuf> = scan.files.iter().map(|f| f.path.clone()).collect();
+    let mut buf = Vec::new();
     for (i, (f, a)) in scan.files.iter().zip(&plan.actions).enumerate() {
         let Action::Write { to, .. } = a else { continue };
         if cancel.load(Ordering::Relaxed) {
@@ -391,13 +474,13 @@ pub fn execute(
         } else {
             let mut on_bytes = |n: u64| {
                 p.done_bytes += n;
-                if last_emit.elapsed() > Duration::from_millis(150) {
+                if last_emit.elapsed() > EMIT_EVERY {
                     last_emit = Instant::now();
                     p.bytes_per_sec = p.done_bytes as f64 / started.elapsed().as_secs_f64().max(0.001);
                     progress(&p);
                 }
             };
-            copy_checked(&f.path, to, dest, cancel, &mut on_bytes)
+            copy_checked(&f.path, to, dest, cancel, false, &mut buf, &mut on_bytes)
         };
         p.done_bytes = base + f.size;
         p.done_files += 1;
@@ -414,12 +497,10 @@ pub fn execute(
                     stopped = Some("gone".into());
                     break;
                 }
-                if mode == Mode::Move && !same_disk {
-                    // Checked copy is in place: now the original can go.
-                    if let Err(e) = fs::remove_file(&f.path) {
-                        failures.push(Failure { path: f.path.clone(), error: format!("Copied, but the original couldn't be removed: {e}") });
-                    }
-                }
+                // A move across disks deletes the original once its batch is
+                // safely on the disk.
+                let original = (mode == Mode::Move && !same_disk).then(|| f.path.clone());
+                batch.files.push((i, at.clone(), original));
                 written.add_file(f.size);
                 placed[i] = Some(at);
                 after_key(a).into()
@@ -427,6 +508,13 @@ pub fn execute(
             Ok(Step::AlreadyThere(at)) => {
                 placed[i] = Some(at);
                 "alreadyThere".into()
+            }
+            Err(Fail::Source(_)) if !scan.sources[f.source].exists() => {
+                // The source drive went: stop, rather than call every file
+                // left on it unreadable.
+                stopped = Some("sourceGone".into());
+                p.done_files -= 1;
+                break;
             }
             Err(Fail::Source(e)) => {
                 failures.push(Failure { path: f.path.clone(), error: e.to_string() });
@@ -450,12 +538,28 @@ pub fn execute(
         let t = after.entry(key).or_default();
         t.files += 1;
         t.bytes += f.size;
+        if batch.due() {
+            let bad = batch.settle(&mut log, &mut failures, &src_paths);
+            if unsave(&bad, scan, plan, &mut placed, &mut after, &mut written, dest) {
+                stopped = Some("full".into());
+                break;
+            }
+        }
         p.after = after.clone();
-        if last_emit.elapsed() > Duration::from_millis(150) {
+        if last_emit.elapsed() > EMIT_EVERY {
             last_emit = Instant::now();
             p.bytes_per_sec = p.done_bytes as f64 / started.elapsed().as_secs_f64().max(0.001);
             progress(&p);
         }
+    }
+    // However the run ended, what was copied is made durable (if the disk is
+    // gone this fails, and no original is deleted).
+    let bad = batch.settle(&mut log, &mut failures, &src_paths);
+    if unsave(&bad, scan, plan, &mut placed, &mut after, &mut written, dest) && stopped.is_none() {
+        stopped = Some("full".into());
+    }
+    if stopped.as_deref() == Some("full") && !dest.exists() {
+        stopped = Some("gone".into());
     }
     p.after = after.clone();
     progress(&p);
@@ -482,6 +586,34 @@ pub fn execute(
     }
 
     Ok(RunResult { id, after, written, failures, stopped, secs: started.elapsed().as_secs_f64(), placed })
+}
+
+/// Take copies that couldn't be saved back out of the tallies. True if the
+/// disk is full (or gone), so the run should stop.
+fn unsave(
+    bad: &[(usize, io::Error)],
+    scan: &Scan,
+    plan: &Plan,
+    placed: &mut [Option<PathBuf>],
+    after: &mut BTreeMap<String, Tally>,
+    written: &mut Tally,
+    dest: &Path,
+) -> bool {
+    let mut stop = false;
+    for (i, e) in bad {
+        let size = scan.files[*i].size;
+        placed[*i] = None;
+        written.files -= 1;
+        written.bytes -= size;
+        if let Some(t) = after.get_mut(after_key(&plan.actions[*i])) {
+            t.files -= 1;
+            t.bytes -= size;
+        }
+        after.entry("failed".into()).or_default().add_file(size);
+        stop |= matches!(target_err(io::Error::new(e.kind(), e.to_string()), dest), Fail::Stop(_))
+            || e.raw_os_error() == Some(libc::ENOSPC);
+    }
+    stop
 }
 
 impl Tally {
@@ -547,7 +679,7 @@ pub fn undo(dest: &Path, id: &str) -> Result<UndoResult, String> {
                 }
                 let res = if *across {
                     let src_root = src.parent().unwrap_or(Path::new("/"));
-                    match copy_checked(dst, src, src_root, &never, &mut |_| {}) {
+                    match copy_checked(dst, src, src_root, &never, true, &mut Vec::new(), &mut |_| {}) {
                         Ok(_) => fs::remove_file(dst).map_err(|e| e.to_string()),
                         Err(Fail::Source(e) | Fail::Target(e)) => Err(e.to_string()),
                         Err(Fail::Stop(w)) => Err(if w == "full" { "The disk is full.".into() } else { "The disk is gone.".into() }),

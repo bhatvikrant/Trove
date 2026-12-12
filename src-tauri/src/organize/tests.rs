@@ -10,14 +10,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-fn tmp(tag: &str) -> PathBuf {
+pub(super) fn tmp(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("trove_org_{}_{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     d
 }
 
-fn put(p: &Path, bytes: &[u8]) {
+pub(super) fn put(p: &Path, bytes: &[u8]) {
     fs::create_dir_all(p.parent().unwrap()).unwrap();
     fs::write(p, bytes).unwrap();
 }
@@ -39,21 +39,21 @@ fn jpeg_taken(at: &str) -> Vec<u8> {
     j
 }
 
-fn no_progress(_: scan::ScanProgress) {}
+pub(super) fn no_progress(_: scan::ScanProgress) {}
 
-fn scan_of(sources: &[&Path], dest: &Path) -> Scan {
+pub(super) fn scan_of(sources: &[&Path], dest: &Path) -> Scan {
     let srcs: Vec<PathBuf> = sources.iter().map(|p| p.to_path_buf()).collect();
     scan::scan(&srcs, dest, &AtomicBool::new(false), &no_progress)
 }
 
-fn organize(sources: &[&Path], dest: &Path, o: &Options) -> (Scan, plan::Plan, run::RunResult) {
+pub(super) fn organize(sources: &[&Path], dest: &Path, o: &Options) -> (Scan, plan::Plan, run::RunResult) {
     let mut s = scan_of(sources, dest);
     let p = plan::plan(&mut s, o);
     let r = run::execute(&s, &p, o.mode, &o.layout, &AtomicBool::new(false), &mut |_| {}).unwrap();
     (s, p, r)
 }
 
-fn files_under(root: &Path) -> Vec<PathBuf> {
+pub(super) fn files_under(root: &Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
     scan::walk(root, &[], &AtomicBool::new(false), |w| {
         if let scan::Walked::File { path, .. } = w {
@@ -64,7 +64,7 @@ fn files_under(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Before and after must account for the same files and bytes.
-fn assert_balanced(s: &plan::Summary) {
+pub(super) fn assert_balanced(s: &plan::Summary) {
     let before: u64 = s.before.values().map(|t| t.files).sum();
     let after: u64 = s.after.values().map(|t| t.files).sum();
     assert_eq!(before, after, "before {:?} after {:?}", s.before, s.after);
