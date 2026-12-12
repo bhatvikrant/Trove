@@ -39,6 +39,48 @@ fn jpeg_taken(at: &str) -> Vec<u8> {
     j
 }
 
+/// A JPEG with a capture time and the camera's EXIF Make and Model.
+fn jpeg_from(at: &str, make: &str, model: &str) -> Vec<u8> {
+    use exif::{Field, In, Tag, Value};
+    let ascii = |t, v: &str| Field { tag: t, ifd_num: In::PRIMARY, value: Value::Ascii(vec![v.as_bytes().to_vec()]) };
+    let fields = [ascii(Tag::Make, make), ascii(Tag::Model, model), ascii(Tag::DateTimeOriginal, at)];
+    let mut w = exif::experimental::Writer::new();
+    for f in &fields {
+        w.push_field(f);
+    }
+    let mut tiff = std::io::Cursor::new(Vec::new());
+    w.write(&mut tiff, false).unwrap();
+    let tiff = tiff.into_inner();
+    let mut j = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    j.extend_from_slice(&((2 + 6 + tiff.len()) as u16).to_be_bytes());
+    j.extend_from_slice(b"Exif\0\0");
+    j.extend_from_slice(&tiff);
+    j.extend_from_slice(&[0xFF, 0xD9]);
+    j
+}
+
+/// An MP4 that's only `ftyp` and a `moov` holding a creation time and `extra`.
+fn mp4_with(unix: i64, extra: &[u8]) -> Vec<u8> {
+    let bx = |t: &[u8], body: &[u8]| {
+        let mut b = ((8 + body.len()) as u32).to_be_bytes().to_vec();
+        b.extend_from_slice(t);
+        b.extend_from_slice(body);
+        b
+    };
+    let mut mvhd = vec![0u8; 4];
+    let t = (unix + 2_082_844_800) as u32;
+    mvhd.extend_from_slice(&t.to_be_bytes());
+    mvhd.extend_from_slice(&t.to_be_bytes());
+    mvhd.extend_from_slice(&1000u32.to_be_bytes());
+    mvhd.extend_from_slice(&1000u32.to_be_bytes());
+    mvhd.resize(100, 0);
+    let mut moov = bx(b"mvhd", &mvhd);
+    moov.extend_from_slice(&bx(b"udta", extra));
+    let mut f = bx(b"ftyp", b"mp42\0\0\0\0mp42isom");
+    f.extend_from_slice(&bx(b"moov", &moov));
+    f
+}
+
 pub(super) fn no_progress(_: scan::ScanProgress) {}
 
 pub(super) fn scan_of(sources: &[&Path], dest: &Path) -> Scan {
@@ -443,6 +485,9 @@ fn dry_run() {
     println!("before {:?}", p.summary.before.iter().map(|(k, t)| (k, t.files)).collect::<Vec<_>>());
     println!("after  {:?}", p.summary.after.iter().map(|(k, t)| (k, t.files)).collect::<Vec<_>>());
     println!("new folders {} · renamed {} · unlisted {}", p.summary.new_folders, p.summary.renamed, p.summary.unlisted.len());
+    for f in super::view::folders(&s, &p, &Options::default().layout).iter().take(40) {
+        println!("  {} ({} files)", f.dir, f.files);
+    }
 }
 
 #[test]
@@ -490,4 +535,70 @@ fn the_destination_can_be_chosen_after_the_scan() {
     assert_eq!(s.files.len(), 8, "the library's own files aren't sources");
     let p = plan::plan(&mut s, &Options::default());
     assert_eq!(p.summary.after["alreadyThere"].files, 1);
+}
+
+/// GoPro and Insta360 footage gets a folder per camera inside the day, with
+/// its thumbnails and proxies; a phone's photo from that day stays in Images.
+#[test]
+fn camera_folders_in_the_day() {
+    let root = tmp("cameras");
+    let src = root.join("card");
+    let dest = root.join("Library");
+    // 12 May 2024, 10:30 UTC: the same day in any zone a test runs in.
+    let noon = 1_715_509_800;
+    let gopro = b"hdlr....vide....GoPro H.265\0\x84\xedC3534250599797\0HERO13 Black\0\0";
+    put(&src.join("DCIM/100GOPRO/GX010001.MP4"), &mp4_with(noon, gopro));
+    put(&src.join("DCIM/100GOPRO/GL010001.LRV"), b"low-res proxy");
+    put(&src.join("DCIM/100GOPRO/GX010001.THM"), b"thumbnail");
+    put(&src.join("DCIM/100GOPRO/GP010002.JPG"), &jpeg_from("2024:05:12 10:31:00", "GoPro", "HERO13 Black"));
+    // An Insta360 video that doesn't name its model, and a photo that does.
+    put(&src.join("DCIM/Camera01/VID_20240512_103000_00_001.insv"), &mp4_with(noon, b"nothing to say"));
+    put(&src.join("DCIM/Camera01/LRV_20240512_103000_01_001.lrv"), b"insta proxy");
+    put(&src.join("DCIM/Camera01/IMG_20240512_103500_00_002.insp"), &jpeg_from("2024:05:12 10:35:00", "Arashi Vision", "Insta360 X4"));
+    put(&src.join("phone/IMG_0001.jpg"), &jpeg_from("2024:05:12 11:00:00", "Apple", "iPhone 15 Pro"));
+
+    let day = dest.join("2024/05.may/12");
+    let mut s = scan_of(&[&src], &dest);
+    let o = Options::default();
+    assert!(o.layout.camera_folders, "on for a new library");
+    let p = plan::plan(&mut s, &o);
+    assert_balanced(&p.summary);
+    let to = |name: &str| -> PathBuf {
+        let i = s.files.iter().position(|f| f.name == name).unwrap_or_else(|| panic!("{name} not scanned"));
+        match &p.actions[i] {
+            Action::Write { to, .. } => to.strip_prefix(&day).unwrap_or(to).to_path_buf(),
+            a => panic!("{name}: {a:?}"),
+        }
+    };
+    let go = Path::new("GoPro HERO13 Black");
+    assert_eq!(to("GX010001.MP4"), go.join("GX010001.MP4"));
+    assert_eq!(to("GL010001.LRV"), go.join("GL010001.LRV"), "proxy follows its clip");
+    assert_eq!(to("GX010001.THM"), go.join("GX010001.THM"));
+    assert_eq!(to("GP010002.JPG"), go.join("GP010002.JPG"), "photos and videos together");
+    let insta = Path::new("Insta360 X4");
+    assert_eq!(to("VID_20240512_103000_00_001.insv"), insta.join("VID_20240512_103000_00_001.insv"), "model borrowed from the day's photo");
+    assert_eq!(to("LRV_20240512_103000_01_001.lrv"), insta.join("LRV_20240512_103000_01_001.lrv"));
+    assert_eq!(to("IMG_20240512_103500_00_002.insp"), insta.join("IMG_20240512_103500_00_002.insp"));
+    assert_eq!(to("IMG_0001.jpg"), Path::new("Images/IMG_0001.jpg"));
+
+    // Run it, and the library reads back as having camera folders even
+    // without its library file.
+    let r = run::execute(&s, &p, o.mode, &o.layout, &AtomicBool::new(false), &mut |_| {}).unwrap();
+    assert!(r.failures.is_empty() && r.stopped.is_none());
+    assert!(day.join("GoPro HERO13 Black/GL010001.LRV").is_file());
+    fs::remove_file(dest.join(MANIFEST)).unwrap();
+    match layout::detect(&dest) {
+        Detected::Inferred { layout, .. } => assert!(layout.camera_folders),
+        d => panic!("{d:?}"),
+    }
+
+    // Off: back to type folders, proxies still with their clips.
+    let mut o = Options::default();
+    o.layout.camera_folders = false;
+    let mut s = scan_of(&[&src], &root.join("Other"));
+    let p = plan::plan(&mut s, &o);
+    let i = s.files.iter().position(|f| f.name == "GL010001.LRV").unwrap();
+    let Action::Write { to, .. } = &p.actions[i] else { panic!() };
+    assert!(to.ends_with("2024/05.may/12/Videos/GL010001.LRV"), "{}", to.display());
+    let _ = fs::remove_dir_all(&root);
 }

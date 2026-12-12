@@ -45,11 +45,45 @@ also rejected: it only means something while files are moving.
 | Day folders | on, off | on |
 | Type folders | on, off. Only created when that day has that type. | on |
 | Type folder names | Images, Videos, Audio, PDFs (an existing library's own names are kept) | |
+| Camera folders | on, off. Footage from an action, 360° or drone camera goes in a folder named after the camera, in place of its type folder. | on |
 
 Days are zero-padded (`01`–`31`) so they sort. Files that can't be dated go to `Undated/`,
 unsupported files to `Unsupported/`, extra copies (when kept aside) to `Duplicates/`. All
 three keep the file's old folder path inside them, because that path is often the only
 clue to what the file is.
+
+## Camera folders
+
+A day with GoPro or Insta360 footage looks like this:
+
+```
+2025/07.july/25/
+  Images/                 photos from the phone
+  Videos/
+  GoPro HERO13 Black/     GX010001.MP4, its GL010001.LRV and GX010001.THM, GP010002.JPG
+  Insta360 X4/            VID_…_00_001.insv, LRV_…_01_001.lrv, IMG_…insp
+```
+
+Photos and videos from the camera share its folder. Phones and ordinary cameras keep
+using the type folders.
+
+| Camera | How Trove knows | Folder |
+| --- | --- | --- |
+| GoPro | Photos: EXIF `Make` GoPro, `Model` HERO13 Black. Videos: track names `GoPro H.265`, `GoPro AAC`, `GoPro MET`; the model from the GPMF block in `moov/udta`. | `GoPro HERO13 Black`, or `GoPro` |
+| Insta360 | `.insp` photos: EXIF `Make` Arashi Vision, `Model` Insta360 X4. `.insv` videos: `Insta360 X4` in `moov` or the trailer at the end of the file. | `Insta360 X4`, or `Insta360` |
+| DJI | Photos: EXIF `Make` DJI. Videos: the `DJI_0001.MP4` name. | `DJI` (DJI writes model codes like FC3582, not names) |
+
+When a file gives only the brand (an Insta360 video without the model), it joins that
+day's model folder if the day has exactly one, so one camera's day isn't split in two.
+
+The proxies and thumbnails go with their clip even though their names differ: GoPro's
+`GL010001.LRV` belongs to `GX010001.MP4` or `GH010001.MP4`, Insta360's
+`LRV_20240512_103000_01_001.lrv` to `VID_20240512_103000_00_001.insv`. A proxy whose clip
+was deleted on the card goes to `Unsupported/` with its old path.
+
+`.insv` and `.insp` are read as video and photo. A hand-made library counts as having
+camera folders when a day folder holds one named GoPro…, Insta360… or DJI…. A library file
+written before this setting existed reads it as off, so its layout doesn't change.
 
 ## Dates
 
@@ -57,7 +91,7 @@ In order, the first that gives a believable date wins:
 
 1. Photos: EXIF `DateTimeOriginal`, read as the wall-clock time the camera recorded. A
    photo taken at 11:40 PM stays on its own day wherever you later open it.
-2. Videos: the `mvhd` creation time (UTC), turned into local time with the offset from the
+2. Videos (including Insta360 `.insv`): the `mvhd` creation time (UTC), turned into local time with the offset from the
    video's location when it has one.
 3. The file name: `IMG_20161016_…`, `VID_…`, `PXL_…`, `IMG-20161016-WA…`,
    `Screenshot 2016-10-16 at …`, `WhatsApp Image 2016-10-16 at …`, `2016-10-16 …`.
@@ -83,8 +117,8 @@ The destination may already hold organized files.
 - **A file already in the destination** is skipped. Same size, then a sample fingerprint,
   then a byte-for-byte compare: a name alone never counts.
 - **New folders are made only where needed.** An old photo from a new phone lands in the
-  2012 folder that already exists, and gets a new month or day folder only if one is
-  missing.
+  2012 folder that already exists, and gets a new month, day, type or camera folder only
+  if one is missing. Files are added beside what's in a folder; nothing in it is moved.
 - **Running twice adds nothing.**
 
 ## The library file
@@ -120,7 +154,7 @@ The destination may already hold organized files.
 | Same, without a believable date | `Undated/` (or by modified date, if chosen) |
 | Anything else (.zip, .psd, .dmg, .sketch…) | `Unsupported/`, or left in place if chosen |
 | Live Photo videos | Next to their photo |
-| Sidecars (.AAE, .XMP, .THM, .LRV) | Next to the file they belong to |
+| Sidecars (.AAE, .XMP, .THM, .LRV, .LRF) | Next to the file they belong to |
 | Already in the destination | Not copied again |
 | Extra copies among the sources | One kept (default), set aside in `Duplicates/`, or all kept |
 | Inside a Photos library | Left out by default; *Copy originals* reads its `originals/` |
@@ -187,7 +221,8 @@ measured speed.
 | --- | --- |
 | `layout.rs` | Month styles, where a dated file goes, reading a layout from folder names, the library file |
 | `dates.rs` | Capture day from EXIF, video atoms, or the file name |
-| `scan.rs` | Lists every source file (and the destination), reads dates in parallel |
+| `camera.rs` | Which GoPro, Insta360 or DJI made a file; their proxies' clip names |
+| `scan.rs` | Lists every source file (and the destination), reads dates and cameras in parallel |
 | `plan.rs` | Decides every file: where it goes or why it stays; finds copies and clashes |
 | `run.rs` | Copies or moves with checks, the run log, the lock, undo |
 | `originals.rs` | Safe-to-delete check, Trash, Put Back |

@@ -317,6 +317,31 @@ pub fn plan(scan: &mut Scan, o: &Options) -> Plan {
                 .map(|t| t.date())
         })
     };
+    // Camera folders. A file that names only its brand (an Insta360 video whose
+    // model wasn't found) joins that day's model when the day has just one, so
+    // one camera's day doesn't split across "Insta360" and "Insta360 X4".
+    let mut models: HashMap<(NaiveDate, &'static str), HashSet<String>> = HashMap::new();
+    for (i, f) in scan.files.iter().enumerate() {
+        if let (Some(c), Some(d)) = (&f.camera, day(i)) {
+            if let Some(m) = &c.model {
+                models.entry((d, c.brand)).or_default().insert(m.clone());
+            }
+        }
+    }
+    let camera: Vec<Option<String>> = (0..n)
+        .map(|i| {
+            let c = scan.files[i].camera.as_ref()?;
+            if c.model.is_some() {
+                return Some(c.folder());
+            }
+            let only = day(i)
+                .and_then(|d| models.get(&(d, c.brand)))
+                .filter(|m| m.len() == 1)
+                .and_then(|m| m.iter().next().cloned());
+            Some(super::camera::Camera { brand: c.brand, model: only }.folder())
+        })
+        .collect();
+
     let mut companions: Vec<usize> = Vec::new();
     for i in 0..n {
         if actions[i].is_some() {
@@ -331,7 +356,10 @@ pub fn plan(scan: &mut Scan, o: &Options) -> Plan {
         let parent = f.rel.parent().unwrap_or(Path::new(""));
         actions[i] = Some(match f.kind {
             Kind::Media(k) => match day(i) {
-                Some(d) => Action::Write { to: dest.join(layout.dated_dir(d, k)).join(&f.name), bucket: Bucket::Dated },
+                Some(d) => Action::Write {
+                    to: dest.join(layout.dated_dir(d, k, camera[i].as_deref())).join(&f.name),
+                    bucket: Bucket::Dated,
+                },
                 None => Action::Write {
                     to: dest.join(&layout.undated).join(&src).join(parent).join(&f.name),
                     bucket: Bucket::Undated,
@@ -403,6 +431,8 @@ pub fn plan(scan: &mut Scan, o: &Options) -> Plan {
                 .or_else(|| photos.get(&key(i, full)))
                 .or_else(|| by_stem.get(&key(i, full)))
                 .copied()
+                // GoPro and Insta360 name their proxies differently from the clip.
+                .or_else(|| super::camera::proxy_partners(full).iter().find_map(|s| by_stem.get(&key(i, s)).copied()))
         });
         let placed = partner.and_then(|j| where_is(j, &actions).map(|p| (j, p)));
         actions[i] = Some(match placed {
@@ -423,7 +453,7 @@ pub fn plan(scan: &mut Scan, o: &Options) -> Plan {
                 let parent = f.rel.parent().unwrap_or(Path::new(""));
                 match (f.kind, day(i)) {
                     (Kind::Media(k), Some(d)) => Action::Write {
-                        to: dest.join(layout.dated_dir(d, k)).join(&f.name),
+                        to: dest.join(layout.dated_dir(d, k, camera[i].as_deref())).join(&f.name),
                         bucket: Bucket::Dated,
                     },
                     (Kind::Media(_), None) => Action::Write {

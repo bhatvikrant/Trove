@@ -114,6 +114,11 @@ pub struct Layout {
     pub type_folders: bool,
     #[serde(default)]
     pub type_names: TypeNames,
+    /// Footage from an action, 360° or drone camera gets a folder of its own
+    /// in place of its type folder: `16/GoPro HERO13 Black`. Off for a library
+    /// file written before this existed, so its layout doesn't change.
+    #[serde(default)]
+    pub camera_folders: bool,
     pub undated: String,
     pub unsupported: String,
     pub duplicates: String,
@@ -126,6 +131,7 @@ impl Default for Layout {
             day_folders: true,
             type_folders: true,
             type_names: TypeNames::default(),
+            camera_folders: true,
             undated: "Undated".into(),
             unsupported: "Unsupported".into(),
             duplicates: "Duplicates".into(),
@@ -134,15 +140,18 @@ impl Default for Layout {
 }
 
 impl Layout {
-    /// `2016/10.october/16/Images`, relative to the destination.
-    pub fn dated_dir(&self, date: NaiveDate, kind: &str) -> PathBuf {
+    /// `2016/10.october/16/Images`, relative to the destination, or
+    /// `2016/10.october/16/GoPro HERO13 Black` for a camera with its own folder.
+    pub fn dated_dir(&self, date: NaiveDate, kind: &str, camera: Option<&str>) -> PathBuf {
         let mut p = PathBuf::from(format!("{:04}", date.year()));
         p.push(self.month_style.folder(date.month()));
         if self.day_folders {
             p.push(format!("{:02}", date.day()));
         }
-        if self.type_folders {
-            p.push(self.type_names.for_kind(kind));
+        match camera.filter(|_| self.camera_folders) {
+            Some(c) => p.push(c),
+            None if self.type_folders => p.push(self.type_names.for_kind(kind)),
+            None => {}
         }
         p
     }
@@ -245,6 +254,9 @@ const TYPE_WORDS: [(&str, &[&str]); 4] = [
     ("pdf", &["pdfs", "pdf", "documents", "docs"]),
 ];
 
+/// Folder names that start like this, inside a day, are camera folders.
+const CAMERA_BRANDS: [&str; 3] = ["gopro", "insta360", "dji"];
+
 /// Read what's already in a destination folder.
 pub fn detect(dest: &Path) -> Detected {
     if let Ok(text) = fs::read_to_string(dest.join(MANIFEST)) {
@@ -318,11 +330,13 @@ pub fn detect(dest: &Path) -> Detected {
         months.clone()
     };
     let mut with_types = 0;
+    let mut with_cameras = false;
     let mut seen: [Vec<String>; 4] = Default::default();
     for leaf in &leaves {
         let mut any = false;
         for (n, _) in dirs(leaf) {
             let lower = n.to_lowercase();
+            with_cameras |= CAMERA_BRANDS.iter().any(|b| lower.starts_with(b));
             for (i, (_, words)) in TYPE_WORDS.iter().enumerate() {
                 if words.contains(&lower.as_str()) {
                     seen[i].push(n.clone());
@@ -335,6 +349,8 @@ pub fn detect(dest: &Path) -> Detected {
         }
     }
     layout.type_folders = !leaves.is_empty() && with_types * 2 > leaves.len();
+    // Camera folders only where some are already there: most days have none.
+    layout.camera_folders = with_cameras;
     if layout.type_folders {
         let pick = |i: usize, dflt: &str| -> String {
             let mut names = seen[i].clone();

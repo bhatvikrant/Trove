@@ -572,6 +572,8 @@ export interface OrgLayout {
   dayFolders: boolean;
   typeFolders: boolean;
   typeNames: { image: string; video: string; audio: string; pdf: string };
+  /** GoPro, Insta360 and DJI footage in a folder named after the camera, in place of its type folder. */
+  cameraFolders: boolean;
   undated: string;
   unsupported: string;
   duplicates: string;

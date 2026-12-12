@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 pub enum Kind {
     /// image, video, audio or pdf
     Media(&'static str),
-    /// .AAE, .XMP, .THM, .LRV, Takeout .json: belongs to a media file
+    /// .AAE, .XMP, .THM, .LRV, .LRF, Takeout .json: belongs to a media file
     Sidecar,
     /// .DS_Store and the like, which Finder makes again
     Junk,
@@ -44,6 +44,8 @@ pub struct SrcFile {
     /// Only in iCloud: not downloaded to this Mac.
     pub cloud: bool,
     pub date: Option<(NaiveDate, DateSource)>,
+    /// An action, 360° or drone camera, for its own folder in the day.
+    pub camera: Option<super::camera::Camera>,
 }
 
 /// Folders a volume or Windows keeps for itself, and Trove's own.
@@ -80,8 +82,15 @@ pub fn classify(name: &str, ext: &str) -> Kind {
     if is_junk(name) {
         return Kind::Junk;
     }
-    if matches!(ext, "aae" | "xmp" | "thm" | "lrv") {
+    // .THM and .LRV are GoPro and Insta360 thumbnails and proxies; .LRF is DJI's.
+    if matches!(ext, "aae" | "xmp" | "thm" | "lrv" | "lrf") {
         return Kind::Sidecar;
+    }
+    // Insta360's own formats: an MP4 and a JPEG under other names.
+    match ext {
+        "insv" => return Kind::Media("video"),
+        "insp" => return Kind::Media("image"),
+        _ => {}
     }
     if ext == "json" {
         // Google Takeout writes IMG_1234.jpg.json beside each photo.
@@ -251,6 +260,7 @@ pub fn scan(
                     name,
                     ext,
                     date: None,
+                    camera: None,
                 });
                 if files.len() % 500 == 0 {
                     progress(ScanProgress { phase: "listing", done: files.len() as u64, total: 0, source: Some(si) });
@@ -270,14 +280,15 @@ pub fn scan(
                     photos_lib: None,
                     cloud: false,
                     date: None,
+                    camera: None,
                 });
             }
             Walked::Unlisted { path } => unlisted.push(path),
         });
     }
 
-    // Dates, read in parallel. Undownloaded iCloud files are skipped: reading
-    // their headers would download them.
+    // Dates and cameras, read in parallel. Undownloaded iCloud files are
+    // skipped: reading their headers would download them.
     let todo: Vec<usize> = files
         .iter()
         .enumerate()
@@ -288,7 +299,8 @@ pub fn scan(
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(6);
-    let results: Vec<Vec<(usize, Option<(NaiveDate, DateSource)>)>> = std::thread::scope(|s| {
+    type Read = (usize, Option<(NaiveDate, DateSource)>, Option<super::camera::Camera>);
+    let results: Vec<Vec<Read>> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..workers)
             .map(|_| {
                 s.spawn(|| {
@@ -301,7 +313,11 @@ pub fn scan(
                         let Some(&i) = todo.get(k) else { break };
                         let f = &files[i];
                         let Kind::Media(kind) = f.kind else { continue };
-                        out.push((i, dates::capture_day(&f.path, &f.name, kind, &f.ext, None, false)));
+                        out.push((
+                            i,
+                            dates::capture_day(&f.path, &f.name, kind, &f.ext, None, false),
+                            super::camera::detect(&f.path, &f.name, kind, &f.ext),
+                        ));
                         let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                         if n % 200 == 0 {
                             progress(ScanProgress { phase: "dates", done: n as u64, total, source: Some(f.source) });
@@ -313,8 +329,9 @@ pub fn scan(
             .collect();
         handles.into_iter().map(|h| h.join().unwrap_or_default()).collect()
     });
-    for (i, d) in results.into_iter().flatten() {
+    for (i, d, cam) in results.into_iter().flatten() {
         files[i].date = d;
+        files[i].camera = cam;
     }
     // Cloud-only media can still be dated by name.
     for f in files.iter_mut().filter(|f| f.cloud && matches!(f.kind, Kind::Media(_))) {

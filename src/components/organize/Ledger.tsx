@@ -26,7 +26,7 @@ function afterLabel(k: OrgAfter, o: OrgOptions, dest: string): [string, string?]
   const l = o.layout;
   switch (k) {
     case "dated":
-      return ["Dated folders", `Year › month${l.dayFolders ? " › day" : ""}${l.typeFolders ? " › type" : ""}`];
+      return ["Dated folders", `Year › month${l.dayFolders ? " › day" : ""}${l.typeFolders || l.cameraFolders ? ` › ${l.typeFolders ? "type" : ""}${l.typeFolders && l.cameraFolders ? " or " : ""}${l.cameraFolders ? "camera" : ""}` : ""}`];
     case "companion":
       return ["Next to their photo", "Live Photo videos and sidecars"];
     case "undated":
